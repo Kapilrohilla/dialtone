@@ -42,7 +42,7 @@ MODELS = {m.id: m for m in (
     Model("gemini-flash-lite-latest", GOOGLE),
 )}
 
-AUDIT, SUGGEST, SIM = "audit", "suggest", "sim"
+AUDIT, SUGGEST, SIM, QUESTIONS = "audit", "suggest", "sim", "questions"
 ANALYSIS = "analysis"
 GEMINI_TEXT = ("gemini-3.6-flash", "gemini-3.6-pro", "gemini-flash-lite-latest")
 
@@ -51,6 +51,8 @@ PURPOSES = {p.key: p for p in (
             ANALYSIS, "AUDIT_LLM_MODEL", GEMINI_TEXT),
     Purpose(SUGGEST, "Suggest with AI", "Workflow builder suggestions for caller answers and expressions.",
             ANALYSIS, "SUGGEST_LLM_MODEL", GEMINI_TEXT),
+    Purpose(QUESTIONS, "Caller questions", "Finds the questions callers asked that the agent couldn't answer.",
+            ANALYSIS, "QUESTION_LLM_MODEL", GEMINI_TEXT),
     Purpose(SIM, "Test chat", "Text simulator for trying an agent or workflow before publishing.",
             ANALYSIS, "SIM_LLM_MODEL", GEMINI_TEXT),
 )}

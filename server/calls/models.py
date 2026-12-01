@@ -222,6 +222,10 @@ class CallReport(models.Model):
         from audits.run import queue_after_report
 
         transaction.on_commit(lambda call_id=call.pk: queue_after_report(call_id))
+        # Find the questions the agent couldn't answer (KAP-48); never raises either.
+        from questions.run import queue_after_report as queue_questions
+
+        transaction.on_commit(lambda call_id=call.pk: queue_questions(call_id))
         return obj
 
 

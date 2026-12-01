@@ -12,6 +12,7 @@ const LINKS = [
   { href: "/settings", label: "Profile" },
   { href: "/settings/team", label: "Team" },
   { href: "/settings/calls", label: "Call handling" },
+  { href: "/settings/questions", label: "Caller questions" },
   { href: "/settings/ai-models", label: "AI models" },
   { href: "/settings/phone-numbers", label: "Phone numbers" },
   { href: "/settings#appearance", label: "Appearance" },

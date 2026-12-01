@@ -25,6 +25,8 @@ class Workspace(models.Model):
     webhook_secret = models.CharField(max_length=64, blank=True, default="")
     # AI models (KAP-47): {purpose: model id} chosen in Settings → AI models; missing = the .env default.
     ai_models = models.JSONField(default=dict, blank=True)
+    # Caller questions (KAP-48): threshold, count, window, strictness, gaps... (questions.prefs); missing = default.
+    question_settings = models.JSONField(default=dict, blank=True)
 
     def __str__(self):
         return self.name

@@ -102,12 +102,21 @@ class Command(BaseCommand):
                 # queryset update so received_at (auto_now) is not bumped
                 CallReport.objects.filter(pk=report.pk).update(data=report.data)
         n_audits = self.audits(cutoff, dry_run)
+        # Caller questions (KAP-48): the caller's own words and the agent's reply go with the transcript; the
+        # plain-English question stays so the group keeps its count.
+        from questions.models import QuestionAsk
+
+        asks = QuestionAsk.objects.filter(asked_at__lt=cutoff).exclude(text="", agent_reply="")
+        n_asks = asks.count()
+        if not dry_run:
+            asks.update(text="", agent_reply="")
         prefix = "Would delete" if dry_run else "Deleted"
         self.stdout.write(
             f"{prefix} {n_events} turn events; {'would blank' if dry_run else 'blanked'} the caller text "
             f"on {n_labels} turn labels; "
             f"{'would remove' if dry_run else 'removed'} turns from {n_reports} reports (older than {days} days); "
-            f"{'would blank' if dry_run else 'blanked'} quotes and summaries on {n_audits} call audits."
+            f"{'would blank' if dry_run else 'blanked'} quotes and summaries on {n_audits} call audits; "
+            f"{'would blank' if dry_run else 'blanked'} the words of {n_asks} caller questions."
         )
 
     def audits(self, cutoff, dry_run) -> int:

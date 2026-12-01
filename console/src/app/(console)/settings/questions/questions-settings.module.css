@@ -1,0 +1,16 @@
+.banner {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+  margin: 0 0 var(--row-gap); padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--amber-tint); color: var(--ink); font-size: 15px;
+}
+.banner .mono, .banner :last-child { color: var(--muted); font-size: 13px; }
+.rows { display: flex; flex-direction: column; }
+.row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--border); }
+.row:last-child { border-bottom: 0; }
+.stepper { display: flex; align-items: center; gap: 6px; }
+.number { width: 64px; height: 36px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); color: var(--ink); font: inherit; text-align: center; }
+.select { height: var(--control-h); min-width: 200px; padding: 0 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); color: var(--ink); font: inherit; }
+.checks { display: flex; flex-wrap: wrap; gap: 16px; }
+.checks label { display: inline-flex; align-items: center; gap: 6px; }
+.soon { color: var(--muted); }
+.error { margin: 0; color: var(--bad); font-size: 14px; }

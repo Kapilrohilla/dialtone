@@ -617,3 +617,131 @@ export type AuditFixRun = {
   /** Ranked best first. */
   items: AuditFix[];
 };
+
+// ---- FAQ and caller questions (KAP-48) ----
+
+export type FaqEntry = {
+  id: number;
+  category: string;
+  question: string;
+  /** Other ways callers ask it. */
+  alternates: string[];
+  answer: string;
+  /** The caller-question group it answered; null when added by hand. */
+  source_group: { id: number; callers: number } | null;
+  /** Callers hear it: the published agent quotes this entry's text. */
+  published: boolean;
+  created_by: string | null;
+  updated_at: string;
+};
+
+export type Faq = {
+  document_id: number;
+  revision: number;
+  has_published_agent: boolean;
+  unpublished: number;
+  categories: string[];
+  entries: FaqEntry[];
+};
+
+export type QuestionStatus = "needs_review" | "collecting" | "answered" | "rejected";
+export type QuestionGap = "not_covered" | "guessed" | "partial";
+export type QuestionDestination = "faq" | "document" | "script" | "workflow";
+
+export type QuestionSettings = {
+  threshold: number;
+  count: "callers" | "asks";
+  window_days: number;
+  strictness: "strict" | "balanced" | "loose";
+  gaps: QuestionGap[];
+  min_call_s: number;
+  draft_answers: boolean;
+  notify_sidebar: boolean;
+  notify_email: boolean;
+};
+
+export type QuestionRow = {
+  id: number;
+  title: string;
+  category: string;
+  status: QuestionStatus | "merged";
+  callers: number;
+  asks: number;
+  gap: QuestionGap | "";
+  first_asked_at: string | null;
+  last_asked_at: string | null;
+  reopened: boolean;
+  agents: { id: number; name: string }[];
+};
+
+export type QuestionList = {
+  counts: Record<QuestionStatus, number>;
+  settings: QuestionSettings;
+  month: { unanswered_asks: number; answered: number; answered_live: number };
+  results: QuestionRow[];
+};
+
+export type QuestionDetail = QuestionRow & {
+  total_asks: number;
+  total_callers: number;
+  calls: number;
+  version: { agent: string; number: number } | null;
+  phrasings: { text: string; count: number }[];
+  threshold: number;
+  count: "callers" | "asks";
+  draft_answers: boolean;
+  draft: { answer: string; destination: QuestionDestination | ""; note: string } | null;
+  resolution: {
+    destination: QuestionDestination | "";
+    answer: string;
+    target: Record<string, unknown>;
+    notify_again: boolean;
+    resolved_by: string | null;
+    resolved_at: string | null;
+    resolved_in_version: { agent: string; number: number } | null;
+  } | null;
+  rejection: { reason: string; rejected_by: string | null; rejected_at: string | null } | null;
+  merged_into: number | null;
+};
+
+export type QuestionAskLine = { speaker: "agent" | "caller"; text: string; at_s: number | null; highlight: "question" | "reply" | null };
+
+export type QuestionAsk = {
+  id: number;
+  room: string;
+  caller_ending: string;
+  started_at: string | null;
+  disposition: string;
+  disposition_group: string;
+  agent: string | null;
+  version: number | null;
+  text: string;
+  agent_reply: string;
+  gap: QuestionGap;
+  at_s: number | null;
+  recording_url: string | null;
+  recording_at_s: number | null;
+  recording_duration_s: number | null;
+  lines: QuestionAskLine[];
+};
+
+export type ResolveBody = {
+  destination: QuestionDestination;
+  answer: string;
+  question?: string;
+  category?: string;
+  target?: { document_id?: number; agent_id?: number; workflow_id?: number; step_id?: string };
+  publish?: boolean;
+  notify_again?: boolean;
+};
+
+export type ResolveResult = QuestionDetail & {
+  published_version: { agent_id: number; agent: string; number: number } | null;
+  publish_errors: string[];
+};
+
+export type QuestionSettingsPayload = {
+  settings: QuestionSettings;
+  defaults: QuestionSettings;
+  preview: { needs_review: number; calls: number };
+};

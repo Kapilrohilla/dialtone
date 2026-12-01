@@ -61,3 +61,11 @@ def member(workspace):
 
     return make
 
+
+
+@pytest.fixture(autouse=True)
+def _no_question_threads(monkeypatch):
+    """Caller-question scans (KAP-48) queue after every stored report; tests that want them run them inline."""
+    from questions import run
+
+    monkeypatch.setattr(run, "start", lambda scan_id: None)

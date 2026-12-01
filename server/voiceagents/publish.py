@@ -89,6 +89,15 @@ def _step_knowledge_ids(graph) -> set[int]:
     return ids
 
 
+def _faq_ids(agent) -> set[int]:
+    """The workspace FAQ (KAP-48), which every agent quotes without linking it, once it has any entries."""
+    faq = KnowledgeDocument.objects.filter(workspace_id=agent.workspace_id, kind=KnowledgeDocument.FAQ).first()
+    if faq is None:
+        return set()
+    cur = faq.revisions.order_by("-number").first()
+    return {faq.id} if cur is not None and cur.body_md.strip() else set()
+
+
 def resolve(agent, lock: bool = False) -> Resolved:
     """Read the agent's workflow revision and its knowledge (linked docs plus docs the workflow's
     knowledge steps use) once. With `lock`, the Workflow row is locked so no save can land mid-publish."""
@@ -103,7 +112,7 @@ def resolve(agent, lock: bool = False) -> Resolved:
     graph = rev.graph if rev else EMPTY_GRAPH
     linked = set(_linked_docs(agent).values_list("id", flat=True))
     docs = KnowledgeDocument.objects.filter(
-        workspace_id=agent.workspace_id, archived=False, id__in=linked | _step_knowledge_ids(graph)
+        workspace_id=agent.workspace_id, archived=False, id__in=linked | _step_knowledge_ids(graph) | _faq_ids(agent)
     ).order_by("id")
     knowledge = [(doc, doc.revisions.order_by("-number").first()) for doc in docs]
     return Resolved(workflow=wf, workflow_revision=rev, graph=graph, knowledge=knowledge)
@@ -246,6 +255,9 @@ def publish(agent: Agent, user) -> AgentVersion:
         from audits.impact import record_included  # audits depends on voiceagents, not the other way round
 
         record_included(locked, version, resolved.workflow_revision)
+        from questions.resolve import record_published  # answered caller questions now live (KAP-48)
+
+        record_published(locked, version)
     _sync(agent, locked)
     return version
 
