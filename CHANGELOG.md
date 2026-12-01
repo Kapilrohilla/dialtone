@@ -15,7 +15,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   show disabled with the key they need; with no key at all the page lists which key unlocks which job.
   Editors and viewers see the page read-only. New endpoint `/api/ai-models` and `ai_models` on
   `/api/workspace`. Live-call models stay in `.env` for now
-  ([KAP-47](https://linear.app/kapil-rohilla/issue/KAP-47/configurable-ai-models-per-purpose-settings-ai-models)).
+  ([KAP-47](https://linear.app/kapil-rohilla/issue/KAP-47/configurable-ai-models-per-purpose-settings-ai-models), [#29](https://github.com/Kapilrohilla/dialtone/pull/29)).
 - **Disposition lists per agent**: a new **Dispositions** tab holds lists of call outcomes. Each disposition
   has a code, name, description, report group and up to five capture fields (e.g. a required callback time
   for `CBR`), and one is the list's fallback. Each agent has one **Disposition list** setting. The AI reads
