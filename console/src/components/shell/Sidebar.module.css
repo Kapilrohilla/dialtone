@@ -43,3 +43,18 @@
 .footer .item { font-size: 15px; }
 .logout { width: 100%; border: 0; background: none; font: inherit; font-weight: 500; text-align: left; cursor: pointer; }
 .logout:disabled { opacity: 0.5; cursor: not-allowed; }
+.sub { display: flex; flex-direction: column; gap: 2px; margin: 0 0 4px 44px; }
+.subItem {
+  display: block;
+  overflow: hidden;
+  padding: 6px 12px;
+  border-radius: var(--radius);
+  color: var(--ink-2);
+  font-size: 14px;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.subItem:hover { background: var(--panel); }
+.subItem[aria-current="page"] { background: var(--panel); color: var(--amber); font-weight: 500; }
+.subMore { color: var(--muted); font-style: italic; }

@@ -1,4 +1,9 @@
 import type {
+  Faq,
+  QuestionAsk,
+  QuestionDetail,
+  QuestionList,
+  QuestionSettingsPayload,
   Agent,
   AgentListItem,
   AgentPersonality,
@@ -533,3 +538,125 @@ export const agentVersions: AgentVersion[] = [
     min_calls: 10,
   },
 ];
+
+// ---- FAQ and caller questions (KAP-48) ----
+
+export const faq: Faq = {
+  document_id: 40,
+  revision: 3,
+  has_published_agent: true,
+  unpublished: 1,
+  categories: ["Pricing and payment"],
+  entries: [
+    {
+      id: 1,
+      category: "Pricing and payment",
+      question: "Can I pay the security deposit in cash?",
+      alternates: ["Cash chalega deposit ke liye?"],
+      answer: "Yes. You can pay the 5,000 rupee security deposit in cash or via UPI at pickup.",
+      source_group: { id: 11, callers: 11 },
+      published: false,
+      created_by: "Priya Sharma",
+      updated_at: "2026-11-30T10:00:00Z",
+    },
+    {
+      id: 2,
+      category: "",
+      question: "Is fuel included in the rental price?",
+      alternates: [],
+      answer: "Cars are handed over with a full tank and must be returned full.",
+      source_group: null,
+      published: true,
+      created_by: "Priya Sharma",
+      updated_at: "2026-11-20T10:00:00Z",
+    },
+  ],
+};
+
+export const questionSettings: QuestionSettingsPayload["settings"] = {
+  threshold: 3,
+  count: "callers",
+  window_days: 30,
+  strictness: "balanced",
+  gaps: ["not_covered", "guessed", "partial"],
+  min_call_s: 30,
+  draft_answers: true,
+  notify_sidebar: true,
+  notify_email: false,
+};
+
+export const questionList: QuestionList = {
+  counts: { needs_review: 2, collecting: 4, answered: 2, rejected: 1 },
+  settings: questionSettings,
+  month: { unanswered_asks: 42, answered: 3, answered_live: 11 },
+  results: [
+    {
+      id: 11,
+      title: "Can I pay the security deposit in cash?",
+      category: "Pricing and payment",
+      status: "needs_review",
+      callers: 11,
+      asks: 14,
+      gap: "not_covered",
+      first_asked_at: "2026-11-03T10:00:00Z",
+      last_asked_at: "2026-11-30T06:12:00Z",
+      reopened: false,
+      agents: [{ id: 3, name: "Northwind front desk" }],
+    },
+    {
+      id: 12,
+      title: "Can I drive the car to Goa or another state?",
+      category: "",
+      status: "needs_review",
+      callers: 8,
+      asks: 8,
+      gap: "guessed",
+      first_asked_at: "2026-11-05T10:00:00Z",
+      last_asked_at: "2026-11-29T06:12:00Z",
+      reopened: false,
+      agents: [],
+    },
+  ],
+};
+
+export const questionDetail: QuestionDetail = {
+  ...questionList.results[0],
+  total_asks: 14,
+  total_callers: 11,
+  calls: 13,
+  version: { agent: "Northwind front desk", number: 12 },
+  phrasings: [
+    { text: "Can I pay the security deposit in cash at pickup?", count: 5 },
+    { text: "Card nahi hai, cash chalega deposit ke liye?", count: 3 },
+  ],
+  threshold: 3,
+  count: "callers",
+  draft_answers: true,
+  draft: { answer: "You can pay the [amount] security deposit in cash or UPI at pickup.", destination: "faq", note: "Not in the script or knowledge." },
+  resolution: null,
+  rejection: null,
+  merged_into: null,
+};
+
+export const questionAsk: QuestionAsk = {
+  id: 101,
+  room: "call-43210",
+  caller_ending: "43210",
+  started_at: "2026-11-30T06:10:00Z",
+  disposition: "No booking",
+  disposition_group: "Not interested",
+  agent: "Northwind front desk",
+  version: 12,
+  text: "Can I pay the security deposit in cash at pickup?",
+  agent_reply: "We require a credit card on file for all rental reservations.",
+  gap: "not_covered",
+  at_s: 64,
+  recording_url: "/api/calls/call-43210/recording",
+  recording_at_s: 62.5,
+  recording_duration_s: 198,
+  lines: [
+    { speaker: "agent", text: "Welcome to Northwind Car Rentals. How can I help you today?", at_s: 58, highlight: null },
+    { speaker: "caller", text: "Can I pay the security deposit in cash at pickup?", at_s: 64, highlight: "question" },
+    { speaker: "agent", text: "We require a credit card on file for all rental reservations.", at_s: 72, highlight: "reply" },
+  ],
+};

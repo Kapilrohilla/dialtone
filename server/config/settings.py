@@ -40,7 +40,12 @@ SUGGEST_DAILY_LIMIT = int(os.getenv("SUGGEST_DAILY_LIMIT", "20"))  # runs per wo
 # Call audits: Gemini scores the AI side of finished calls (audits/run.py). Model names get retired (KAP-15), so
 # keep it configurable; it falls back to the Suggest with AI model.
 AUDIT_LLM_MODEL = os.getenv("AUDIT_LLM_MODEL", "") or SUGGEST_LLM_MODEL
-# SUGGEST_LLM_MODEL, AUDIT_LLM_MODEL and SIM_LLM_MODEL are defaults: a workspace may pick another model for each in
+# Caller questions (KAP-48): Gemini finds the questions the agent couldn't answer in each finished call; an embedding
+# model groups the same question asked in different words (Hindi, Hinglish, English).
+QUESTION_LLM_MODEL = os.getenv("QUESTION_LLM_MODEL", "") or AUDIT_LLM_MODEL
+QUESTION_EMBED_MODEL = os.getenv("QUESTION_EMBED_MODEL", "") or "gemini-embedding-001"
+QUESTION_MAX_CONCURRENT = int(os.getenv("QUESTION_MAX_CONCURRENT") or "2")
+# SUGGEST_LLM_MODEL, AUDIT_LLM_MODEL, QUESTION_LLM_MODEL and SIM_LLM_MODEL are defaults: a workspace may pick another model for each in
 # Settings → AI models (aimodels/catalog.py, KAP-47).
 AUDIT_MAX_CONCURRENT = int(os.getenv("AUDIT_MAX_CONCURRENT") or "2")  # audits running at once per server process
 # Audit fixes (KAP-37): "Suggest fixes" runs per workspace per day (failed runs don't count); what
@@ -69,6 +74,7 @@ INSTALLED_APPS = [
     "runtime",
     "audits",
     "dispositions",
+    "questions",
 ]
 
 MIDDLEWARE = [

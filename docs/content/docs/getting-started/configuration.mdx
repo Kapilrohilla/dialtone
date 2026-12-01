@@ -153,8 +153,11 @@ these environment variables.
 | `AUDIT_FIX_AUTO_MIN_CONFIDENCE` | `0.8` | Confidence (0–1) a fix needs before *Auto-apply audit fixes to draft* applies it. |
 | `AUDIT_FIX_AUTO_MIN_CALLS` | `3` | Audited calls a problem must appear in before *Auto-apply audit fixes to draft* applies its fix. |
 | `AUDIT_FIX_MIN_CALLS_FOR_SCORES` | `5` | Audited calls each version needs before **Versions** compares its scores with the version before. |
+| `QUESTION_LLM_MODEL` | empty | Default model that finds unanswered caller questions in finished calls; empty = `AUDIT_LLM_MODEL`. |
+| `QUESTION_EMBED_MODEL` | `gemini-embedding-001` | Embedding model that groups the same caller question asked in other words. |
+| `QUESTION_MAX_CONCURRENT` | `2` | Caller-question scans running at once per server process. |
 
-`SIM_LLM_MODEL`, `SUGGEST_LLM_MODEL` and `AUDIT_LLM_MODEL` are defaults. Owners and admins can pick another
+`SIM_LLM_MODEL`, `SUGGEST_LLM_MODEL`, `AUDIT_LLM_MODEL` and `QUESTION_LLM_MODEL` are defaults. Owners and admins can pick another
 model for each job in **Settings → AI models**; the choice reaches the next call or run. A choice that is unset,
 no longer listed, or whose API key is missing falls back to the `.env` default. Live-call models are still set
 in `.env` only.

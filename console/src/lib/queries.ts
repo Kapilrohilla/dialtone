@@ -7,6 +7,16 @@ import { useToast } from "@/components/ui";
 import { ApiError, apiFetch, isSignedOut } from "@/lib/api";
 import { applyFavicon, applyPalette } from "@/lib/palette";
 import type {
+  Faq,
+  FaqEntry,
+  QuestionAsk,
+  QuestionDetail,
+  QuestionList,
+  QuestionSettings,
+  QuestionSettingsPayload,
+  QuestionStatus,
+  ResolveBody,
+  ResolveResult,
   AiModels,
   Agent,
   CallFeedback,
@@ -1033,5 +1043,174 @@ export function useDuplicateDispositionList() {
       return remember(copy);
     },
     onError: (e) => toast.show(e instanceof ApiError ? e.detail : "Could not duplicate the list.", "bad"),
+  });
+}
+
+// ---- FAQ (KAP-48) ----
+
+export const faqKey = ["knowledge", "faq"] as const;
+
+export function useFaq() {
+  return useQuery({ queryKey: faqKey, queryFn: () => apiFetch<Faq>("/api/knowledge/faq") });
+}
+
+export type FaqWrite = Pick<FaqEntry, "question" | "answer" | "category" | "alternates">;
+
+function useFaqDone(message: string) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  return () => {
+    toast.show(message, "ok");
+    void invalidateOutdatedFlags(qc);
+    return qc.invalidateQueries({ queryKey: faqKey });
+  };
+}
+
+function failToast(toast: ReturnType<typeof useToast>, fallback: string) {
+  return (e: unknown) => toast.show(e instanceof ApiError ? e.detail : fallback, "bad");
+}
+
+export function useCreateFaqEntry() {
+  const done = useFaqDone("Added. Publish an agent so callers hear it.");
+  const toast = useToast();
+  return useMutation({
+    mutationFn: (body: FaqWrite) => apiFetch<FaqEntry>("/api/knowledge/faq", { method: "POST", json: body }),
+    onSuccess: done,
+    onError: failToast(toast, "Could not add the question."),
+  });
+}
+
+export function useUpdateFaqEntry() {
+  const done = useFaqDone("Saved. Publish an agent so callers hear the change.");
+  const toast = useToast();
+  return useMutation({
+    mutationFn: ({ id, ...body }: Partial<FaqWrite> & { id: number }) => apiFetch<FaqEntry>(`/api/knowledge/faq/${id}`, { method: "PATCH", json: body }),
+    onSuccess: done,
+    onError: failToast(toast, "Could not save."),
+  });
+}
+
+export function useDeleteFaqEntry() {
+  const done = useFaqDone("Deleted. Agents stop quoting it once they are published again.");
+  const toast = useToast();
+  return useMutation({
+    mutationFn: (id: number) => apiFetch<void>(`/api/knowledge/faq/${id}`, { method: "DELETE" }),
+    onSuccess: done,
+    onError: failToast(toast, "Could not delete."),
+  });
+}
+
+export function useImportFaq() {
+  const qc = useQueryClient();
+  const toast = useToast();
+  return useMutation({
+    mutationFn: (file: File) => {
+      const form = new FormData();
+      form.append("file", file);
+      return apiFetch<Faq & { added: number }>("/api/knowledge/faq/import", { method: "POST", body: form });
+    },
+    onSuccess: (faq) => {
+      toast.show(`Added ${faq.added} question${faq.added === 1 ? "" : "s"}.`, "ok");
+      qc.setQueryData(faqKey, faq);
+      return invalidateOutdatedFlags(qc);
+    },
+    onError: failToast(toast, "Could not import the file."),
+  });
+}
+
+// ---- caller questions (KAP-48) ----
+
+export type QuestionFilters = { status: QuestionStatus; agent?: string; gap?: string; sort?: string; q?: string };
+
+export function questionsQuery(f: QuestionFilters): string {
+  const p = new URLSearchParams();
+  for (const k of ["status", "agent", "gap", "sort", "q"] as const) {
+    const v = f[k];
+    if (v) p.set(k, v);
+  }
+  return p.toString();
+}
+
+export const questionsKey = ["questions"] as const;
+export const questionKey = (id: number) => ["questions", "detail", id] as const;
+export const questionSummaryKey = ["questions", "summary"] as const;
+export const questionSettingsKey = ["question-settings"] as const;
+
+export function useQuestions(f: QuestionFilters) {
+  const qs = questionsQuery(f);
+  return useQuery({
+    queryKey: [...questionsKey, "list", qs],
+    queryFn: () => apiFetch<QuestionList>(`/api/questions?${qs}`),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useQuestionAgents() {
+  return useQuery({ queryKey: [...questionsKey, "agents"], queryFn: () => apiFetch<{ id: number; name: string }[]>("/api/questions/agents") });
+}
+
+export function useQuestionSummary({ enabled = true }: { enabled?: boolean } = {}) {
+  return useQuery({
+    queryKey: questionSummaryKey,
+    queryFn: () => apiFetch<{ needs_review: number; show_count: boolean }>("/api/questions/summary", { signInRedirect: false }),
+    refetchInterval: 60_000,
+    enabled,
+  });
+}
+
+export function useQuestion(id: number) {
+  return useQuery({ queryKey: questionKey(id), queryFn: () => apiFetch<QuestionDetail>(`/api/questions/${id}`) });
+}
+
+export function useQuestionAsks(id: number) {
+  return useQuery({
+    queryKey: [...questionKey(id), "asks"],
+    queryFn: () => apiFetch<{ total: number; results: QuestionAsk[] }>(`/api/questions/${id}/asks`),
+  });
+}
+
+function useQuestionAction<B, R extends QuestionDetail = QuestionDetail>(id: number, action: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: B) => apiFetch<R>(`/api/questions/${id}/${action}`, { method: "POST", json: body ?? {} }),
+    onSuccess: (detail) => {
+      qc.setQueryData(questionKey(detail.id), detail);
+      return Promise.all([
+        qc.invalidateQueries({ queryKey: questionsKey }),
+        qc.invalidateQueries({ queryKey: faqKey }),
+        invalidateOutdatedFlags(qc),
+      ]);
+    },
+  });
+}
+
+export const useResolveQuestion = (id: number) => useQuestionAction<ResolveBody, ResolveResult>(id, "resolve");
+export const useRejectQuestion = (id: number) => useQuestionAction<{ reason: string }>(id, "reject");
+export const useReopenQuestion = (id: number) => useQuestionAction<Record<string, never>>(id, "reopen");
+export const useMergeQuestion = (id: number) => useQuestionAction<{ into: number }>(id, "merge");
+export const useDraftAnswer = (id: number) => useQuestionAction<Record<string, never>>(id, "draft-answer");
+
+export function useQuestionSettings() {
+  return useQuery({ queryKey: questionSettingsKey, queryFn: () => apiFetch<QuestionSettingsPayload>("/api/workspace/question-settings") });
+}
+
+export function useSaveQuestionSettings() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: Partial<QuestionSettings>) =>
+      apiFetch<QuestionSettingsPayload>("/api/workspace/question-settings", { method: "PATCH", json: body }),
+    onSuccess: (data) => {
+      qc.setQueryData(questionSettingsKey, data);
+      return qc.invalidateQueries({ queryKey: questionsKey });
+    },
+  });
+}
+
+export function useQuestionSettingsPreview(body: QuestionSettings | null) {
+  return useQuery({
+    queryKey: [...questionSettingsKey, "preview", body],
+    queryFn: () => apiFetch<{ needs_review: number; calls: number }>("/api/workspace/question-settings/preview", { method: "POST", json: body }),
+    enabled: body !== null,
+    placeholderData: keepPreviousData,
   });
 }

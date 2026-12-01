@@ -1,0 +1,53 @@
+---
+title: Caller questions and the FAQ
+description: The workspace FAQ, how unanswered caller questions are found and grouped, and how to answer or reject them.
+---
+
+## The FAQ
+
+Every workspace has one **FAQ** under **Knowledge base → FAQ**. Each entry has a question, an answer, an optional
+category and other ways callers ask it (in any language). **Import CSV** adds many at once: the first row names the
+columns `question`, `answer`, and optionally `category` and `alternates` (separated by `|`).
+
+Every agent quotes the FAQ, without linking it, once the agent is published. An entry marked **Not published** is
+saved but callers don't hear it yet; **Publish** on the FAQ page publishes the live agent again.
+
+## How questions are found
+
+After each call that has a report, Gemini reads the transcript and what the agent was set up with (script,
+knowledge, workflow). For each question the caller asked it records the agent's reply and a verdict:
+
+| Verdict | Meaning |
+| --- | --- |
+| Couldn't answer | The agent said it didn't know, offered a callback, deflected or ignored the question. |
+| Guessed | The agent gave a specific answer its setup doesn't support. |
+| Partly covered | The setup covers part of it and the agent answered only that part. |
+
+Answered questions are not kept. The same question asked in Hindi, Hinglish or English is grouped by meaning. Caller
+numbers are never stored with a question, only a keyed hash, so the same caller counts once.
+
+To scan calls from before this was turned on, run `python manage.py scan_caller_questions --days 30`.
+
+## Review
+
+A question waits in **Collecting** until enough different callers ask it in the window (3 callers in 30 days by
+default). Then it moves to **Needs review**, and the sidebar shows the count. The review page lists every call with
+its recording starting at the question and the question and reply highlighted, how callers phrased it, and a drafted
+answer to check.
+
+- **Save answer** adds it to the FAQ, a knowledge document, an agent's script (a "Caller questions" section) or a
+  workflow step. Tick **Publish after saving** to publish the live agent (or, for the script, that agent) right away.
+- With **Tell me if it's asked again** ticked, an answered question comes back to Needs review when callers keep
+  asking it on the version that has the answer.
+- **Reject** needs a reason. A rejected question keeps collecting asks but never comes back for review.
+- **Merge** moves the calls of a question into another one that means the same thing.
+
+## Settings
+
+**Settings → Caller questions** (owners and admins) sets the threshold, whether it counts different callers or every
+ask, the window, how strictly similar questions are grouped, which verdicts count, short calls to skip, and whether
+answers are drafted. The banner shows how many questions would wait for review before you save. Saving recounts every
+question; the grouping strictness applies to questions asked from then on.
+
+The caller's words and the agent's reply are blanked with the transcript by `purge_old_call_data`; the plain-English
+question and the counts stay.

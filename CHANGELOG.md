@@ -9,6 +9,25 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Caller questions and the FAQ**: every workspace has an editable **FAQ** (Knowledge base → FAQ) of questions,
+  answers, categories and other ways callers ask them, with CSV import. Every agent quotes the FAQ once published,
+  without linking it, and each entry shows whether callers hear it yet. After each call, Gemini finds the
+  questions the caller asked that the agent couldn't answer from its script, knowledge or workflow (couldn't
+  answer, guessed, partly covered). The same question in Hindi, Hinglish or English is grouped by embeddings.
+  Once enough different callers ask it (default 3 in 30 days) it moves to **Caller questions → Needs review**,
+  with a sidebar count. The review page shows each call with its recording at the question and the highlighted
+  transcript lines, how callers phrased it, and a drafted answer. A person answers it into the FAQ, a knowledge
+  document, an agent's script or a workflow step (optionally publishing), rejects it with a reason (it keeps
+  collecting quietly and never resurfaces), or merges it into another question. An answered question reopens if
+  callers keep asking on the version that has the answer. **Settings → Caller questions** sets the threshold,
+  what is counted, the window, grouping strictness, gap types, short calls to skip and drafts; saving recounts
+  the inbox. `manage.py scan_caller_questions` backfills past calls. New endpoints: `/api/knowledge/faq`,
+  `/api/knowledge/faq/{id}`, `/api/knowledge/faq/import`, `/api/questions`, `/api/questions/summary`,
+  `/api/questions/{id}`, `/api/questions/{id}/asks`, `/api/questions/{id}/resolve|reject|reopen|merge|draft-answer`
+  and `/api/workspace/question-settings`. New optional `.env` values: `QUESTION_LLM_MODEL` (defaults to the
+  audit model), `QUESTION_EMBED_MODEL` (`gemini-embedding-001`) and `QUESTION_MAX_CONCURRENT`. The daily email
+  summary is not sent yet
+  ([KAP-48](https://linear.app/kapil-rohilla/issue/KAP-48/caller-questions-surface-repeated-unanswered-caller-questions-and-an)).
 - **AI models per job**: a new **Settings → AI models** page lets owners and admins pick the model for call
   audits and fixes, *Suggest with AI* and *Test chat*. The `.env` value stays the default; a choice reaches the
   next call or run, and an unset or invalid choice falls back to the default. Models whose API key is missing

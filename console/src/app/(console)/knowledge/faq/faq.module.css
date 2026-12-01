@@ -1,0 +1,28 @@
+.page { display: flex; flex-direction: column; gap: var(--row-gap); padding: var(--gutter); max-width: 1120px; }
+.tabs { display: flex; gap: 24px; border-bottom: 1px solid var(--border); }
+.tab { display: inline-flex; align-items: center; gap: 8px; padding: 8px 0 10px; color: var(--ink-2); font-weight: 500; text-decoration: none; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.tab[aria-current="page"] { color: var(--ink); border-bottom-color: var(--amber); }
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.search {
+  display: flex; align-items: center; gap: 8px; flex: 0 1 320px; height: var(--control-h); padding: 0 12px;
+  border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); color: var(--muted);
+}
+.search input { flex: 1; min-width: 0; border: 0; background: none; color: var(--ink); font: inherit; outline: none; }
+.search:focus-within { border-color: var(--amber); }
+.select { height: var(--control-h); padding: 0 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); color: var(--ink); font: inherit; }
+.spacer { flex: 1; }
+.unpublished { color: var(--amber); font-size: 14px; }
+.group { display: flex; flex-direction: column; }
+.groupTitle { margin: 8px 0 0; padding-bottom: 8px; border-bottom: 1px solid var(--border); color: var(--ink-2); font-size: 14px; font-weight: 500; }
+.entry { display: flex; align-items: flex-start; gap: 16px; padding: 16px 0; border-bottom: 1px solid var(--border); }
+.entryText { flex: 1; min-width: 0; max-width: 760px; }
+.question { margin: 0 0 6px; font-size: 16px; font-weight: 600; }
+.answer { margin: 0; color: var(--ink-2); line-height: 1.5; white-space: pre-wrap; }
+.alternates { margin: 6px 0 0; color: var(--muted); font-size: 13px; }
+.meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0 0; color: var(--muted); font-size: 13px; }
+.meta a { text-decoration: none; }
+.muted { margin: 0; color: var(--muted); }
+.form { display: flex; flex-direction: column; gap: 16px; min-width: min(560px, 80vw); }
+.error { margin: 0; color: var(--bad); font-size: 14px; }
+.errors { padding: 12px 16px; border: 1px solid var(--bad); border-radius: var(--radius); color: var(--bad); font-size: 14px; }
+.errors p { margin: 0; }

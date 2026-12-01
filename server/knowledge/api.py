@@ -10,7 +10,8 @@ from calls.numbers import strip_nul
 from workflows.models import Workflow
 from workspaces.permissions import CanEdit, IsMember, workspace_for
 
-from .models import KnowledgeDocument, KnowledgeRevision
+from . import faq
+from .models import FaqEntry, KnowledgeDocument, add_revision as _add_revision
 from .serializers import (
     KnowledgeDetailSerializer,
     KnowledgeListSerializer,
@@ -27,21 +28,9 @@ class _Base(APIView):
         return [CanEdit()] if self.request.method not in ("GET", "HEAD", "OPTIONS") else [IsMember()]
 
     def doc(self, pk):
-        return get_object_or_404(KnowledgeDocument, pk=pk, workspace=workspace_for(self.request), archived=False)
-
-
-def _add_revision(doc, body, user):
-    """Append a revision unless `body` equals the current one. Caller holds a transaction.
-
-    The document row is locked first so concurrent saves number their revisions one after the other."""
-    KnowledgeDocument.objects.select_for_update().only("pk").get(pk=doc.pk)
-    cur = doc.revisions.order_by("-number").first()
-    if cur is not None and cur.body_md == body:
-        return
-    KnowledgeRevision.objects.create(
-        document=doc, number=(cur.number + 1) if cur else 1, body_md=body, edited_by=user
-    )
-    doc.save(update_fields=["updated_at"])
+        return get_object_or_404(
+            KnowledgeDocument, pk=pk, workspace=workspace_for(self.request), kind=KnowledgeDocument.DOC, archived=False
+        )
 
 
 def _workflow_steps_using(doc) -> list[tuple[str, str]]:
@@ -63,7 +52,9 @@ def _workflow_steps_using(doc) -> list[tuple[str, str]]:
 
 class KnowledgeListView(_Base):
     def get(self, request):
-        qs = KnowledgeDocument.objects.filter(workspace=workspace_for(request), archived=False).annotate(
+        qs = KnowledgeDocument.objects.filter(
+            workspace=workspace_for(request), kind=KnowledgeDocument.DOC, archived=False
+        ).annotate(
             used_by_count=Count("agents", filter=Q(agents__status__in=["draft", "published"]), distinct=True)
         )
         return Response(KnowledgeListSerializer(qs, many=True).data)
@@ -160,3 +151,93 @@ class RevisionDetailView(_Base):
         doc = self.doc(pk)
         rev = get_object_or_404(doc.revisions.select_related("edited_by"), number=number)
         return Response(RevisionDetailSerializer(rev).data)
+
+
+# -- FAQ (KAP-48) -------------------------------------------------------------------------------------
+
+def _name(user):
+    return (user.get_full_name() or user.email or user.username) if user else None
+
+
+def faq_entry_payload(e, published_rev) -> dict:
+    group = e.source_group
+    return {
+        "id": e.id,
+        "category": e.category,
+        "question": e.question,
+        "alternates": e.alternates if isinstance(e.alternates, list) else [],
+        "answer": e.answer,
+        "source_group": {"id": group.id, "callers": group.callers} if group else None,
+        "published": published_rev is not None and e.revision <= published_rev,
+        "created_by": _name(e.created_by),
+        "updated_at": e.updated_at,
+    }
+
+
+def faq_payload(workspace) -> dict:
+    doc = KnowledgeDocument.faq_for(workspace)
+    published_rev = faq.published_revision(workspace)
+    entries = list(doc.faq_entries.select_related("source_group", "created_by").order_by("category", "id"))
+    rows = [faq_entry_payload(e, published_rev) for e in entries]
+    cur = doc.current
+    return {
+        "document_id": doc.id,
+        "revision": cur.number if cur else 0,
+        "has_published_agent": published_rev is not None,
+        "unpublished": sum(1 for r in rows if not r["published"]),
+        "categories": sorted({e.category for e in entries if e.category}, key=str.lower),
+        "entries": rows,
+    }
+
+
+class FaqListView(_Base):
+    def get(self, request):
+        return Response(faq_payload(workspace_for(request)))
+
+    def post(self, request):
+        ws = workspace_for(request)
+        try:
+            entry = faq.create(ws, request.data if isinstance(request.data, dict) else {}, request.user)
+        except faq.Invalid as e:
+            return Response({"detail": e.detail}, status=400)
+        return Response(faq_entry_payload(entry, faq.published_revision(ws)), status=status.HTTP_201_CREATED)
+
+
+class FaqDetailView(_Base):
+    def entry(self, pk):
+        return get_object_or_404(FaqEntry.objects.select_related("document", "source_group"), pk=pk,
+                                 document__workspace=workspace_for(self.request),
+                                 document__kind=KnowledgeDocument.FAQ)
+
+    def patch(self, request, pk):
+        entry = self.entry(pk)
+        try:
+            faq.update(entry, request.data if isinstance(request.data, dict) else {}, request.user)
+        except faq.Invalid as e:
+            return Response({"detail": e.detail}, status=400)
+        return Response(faq_entry_payload(entry, faq.published_revision(workspace_for(request))))
+
+    def delete(self, request, pk):
+        faq.delete(self.entry(pk), request.user)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class FaqImportView(_Base):
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
+
+    def post(self, request):
+        f = request.FILES.get("file")
+        if f is None:
+            return Response({"detail": "Attach a .csv file in the 'file' field."}, status=400)
+        if f.size > MAX_UPLOAD_BYTES:
+            return Response({"detail": "File is too large; the limit is 1 MB."}, status=400)
+        try:
+            text = strip_nul(f.read().decode("utf-8-sig"))
+        except UnicodeDecodeError:
+            return Response({"detail": "File must be UTF-8 text."}, status=400)
+        ws = workspace_for(request)
+        try:
+            added = faq.import_csv(ws, text, request.user)
+        except faq.Invalid as e:
+            return Response({"detail": e.detail}, status=400)
+        return Response({"added": added, **faq_payload(ws)}, status=status.HTTP_201_CREATED)

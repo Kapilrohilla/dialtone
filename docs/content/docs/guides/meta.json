@@ -3,6 +3,7 @@
   "pages": [
     "agents-and-workflows",
     "dispositions",
+    "caller-questions",
     "sip-telephony",
     "browser-voice-test",
     "mood-evaluation",
