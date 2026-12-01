@@ -321,12 +321,12 @@ def build_prompt(agent, graph, workflow_name: str, audits: list[CallAudit], prob
 
 # -- Gemini ------------------------------------------------------------------------------------------
 
-def call_gemini(prompt: str, timeout_s: float) -> tuple[dict, dict]:
+def call_gemini(prompt: str, timeout_s: float, model: str | None = None) -> tuple[dict, dict]:
     """(parsed JSON, usage). Raises on any failure; the caller retries once or stores an error."""
     from google import genai
     from google.genai import types
 
-    model = settings.AUDIT_LLM_MODEL
+    model = model or settings.AUDIT_LLM_MODEL
     client = genai.Client(api_key=settings.GOOGLE_API_KEY,
                           http_options=types.HttpOptions(timeout=max(1000, int(timeout_s * 1000))))
     config = types.GenerateContentConfig(
@@ -348,15 +348,15 @@ def call_gemini(prompt: str, timeout_s: float) -> tuple[dict, dict]:
     return data, usage
 
 
-def _ask(prompt: str, deadline: float) -> tuple[dict, dict]:
+def _ask(prompt: str, deadline: float, model: str | None = None) -> tuple[dict, dict]:
     try:
-        return call_gemini(prompt, min(CALL_TIMEOUT_S, max(deadline - time.monotonic(), 1.0)))
+        return call_gemini(prompt, min(CALL_TIMEOUT_S, max(deadline - time.monotonic(), 1.0)), model=model)
     except Exception:
         left = deadline - time.monotonic()
         if left < RETRY_MIN_LEFT_S:
             raise
         logger.info("audit fixes: retrying with %.1f s left", left)
-        return call_gemini(prompt, min(CALL_TIMEOUT_S, left))
+        return call_gemini(prompt, min(CALL_TIMEOUT_S, left), model=model)
 
 
 # -- turning Gemini's output into fixes ----------------------------------------------------------------
@@ -586,7 +586,7 @@ def generate(run_id: int) -> None:
         if isinstance(agent.custom_expressions, dict):
             custom = {**custom, **agent.custom_expressions}
         prompt = build_prompt(agent, graph, wf.name if wf else "", audits, problems)
-        data, usage = _ask(prompt, began + BUDGET_S)
+        data, usage = _ask(prompt, began + BUDGET_S, run.model or None)
         fixes, dropped = fixes_from(data, agent, graph, custom, audits, problems)
         if any(a.agent_version_id != run.agent_version_id for a in audits):
             # A workflow-revision pool can include calls of older agent versions, whose script and settings

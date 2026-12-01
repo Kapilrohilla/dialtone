@@ -11,6 +11,8 @@ from rest_framework import serializers, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from aimodels.catalog import AUDIT
+from aimodels.resolve import model_for
 from calls.api import calls_of
 from voiceagents.models import Agent
 from voiceagents.serializers import display_name
@@ -154,7 +156,7 @@ def _start(request, agent, version, audits, scope, call=None) -> Response:
             return Response({"detail": "Daily limit reached"}, status=status.HTTP_429_TOO_MANY_REQUESTS)
         run = Run.objects.create(
             workspace=ws, agent=agent, agent_version=version, workflow_revision=_workflow_revision(version),
-            call=call, scope=scope, audit_ids=[a.id for a in audits], model=settings.AUDIT_LLM_MODEL,
+            call=call, scope=scope, audit_ids=[a.id for a in audits], model=model_for(ws, AUDIT),
             created_by=request.user,
         )
     transaction.on_commit(lambda: gen.start(run.id))

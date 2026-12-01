@@ -216,12 +216,12 @@ def build_prompt(graph, workflow_name: str, batch: list[str], kinds, custom: dic
 
 # -- Gemini ------------------------------------------------------------------------------------------
 
-def call_gemini(prompt: str, timeout_s: float) -> tuple[dict, dict]:
+def call_gemini(prompt: str, timeout_s: float, model: str | None = None) -> tuple[dict, dict]:
     """(parsed JSON, usage). Raises on any failure; the caller retries or drops the batch."""
     from google import genai
     from google.genai import types
 
-    model = settings.SUGGEST_LLM_MODEL
+    model = model or settings.SUGGEST_LLM_MODEL
     client = genai.Client(api_key=settings.GOOGLE_API_KEY,
                           http_options=types.HttpOptions(timeout=max(1000, int(timeout_s * 1000))))
     config = types.GenerateContentConfig(
@@ -244,16 +244,16 @@ def call_gemini(prompt: str, timeout_s: float) -> tuple[dict, dict]:
     return data, usage
 
 
-def _call_with_budget(prompt: str, deadline: float) -> tuple[dict, dict]:
+def _call_with_budget(prompt: str, deadline: float, model: str | None = None) -> tuple[dict, dict]:
     left = deadline - time.monotonic()
     try:
-        return call_gemini(prompt, min(CALL_TIMEOUT_S, max(left, 1.0)))
+        return call_gemini(prompt, min(CALL_TIMEOUT_S, max(left, 1.0)), model=model)
     except Exception:
         left = deadline - time.monotonic()
         if left < RETRY_MIN_LEFT_S:
             raise
         logger.info("suggest: retrying a batch with %.1f s left", left)
-        return call_gemini(prompt, min(CALL_TIMEOUT_S, left))
+        return call_gemini(prompt, min(CALL_TIMEOUT_S, left), model=model)
 
 
 # -- turning Gemini's output into drafts ---------------------------------------------------------------
@@ -376,7 +376,7 @@ def generate(set_id: int) -> None:
 
         def run(prompt):
             try:
-                return _call_with_budget(prompt, deadline)
+                return _call_with_budget(prompt, deadline, s.model or None)
             except Exception as e:  # noqa: BLE001 - a failed batch is dropped, never fatal
                 logger.warning("suggest: a batch failed: %s: %.300s", type(e).__name__, e)
                 return None

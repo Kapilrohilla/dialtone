@@ -12,6 +12,7 @@ urlpatterns = [
     path("api/", include("voiceagents.urls")),
     path("api/", include("runtime.urls")),
     path("api/", include("dispositions.urls")),
+    path("api/", include("aimodels.urls")),
     path("", include("audits.urls")),
     path("", include("calls.urls")),
 ]

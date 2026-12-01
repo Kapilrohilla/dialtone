@@ -17,6 +17,8 @@ from livekit import api
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from aimodels.catalog import SIM
+from aimodels.resolve import model_for
 from knowledge.models import KnowledgeDocument
 from workflows.models import Workflow
 from workspaces.permissions import CanEdit, workspace_for
@@ -93,8 +95,9 @@ def _clean_body(data) -> tuple[list, dict | None] | None:
     return clean, state
 
 
-def _proxy(messages: list, state: dict | None, snapshot: dict) -> Response:
-    payload = {"snapshot": snapshot, "lead": {}, "messages": messages, "state": state}
+def _proxy(messages: list, state: dict | None, snapshot: dict, model: str) -> Response:
+    # model: the workspace's Test chat model (Settings → AI models) or the SIM_LLM_MODEL default.
+    payload = {"snapshot": snapshot, "lead": {}, "messages": messages, "state": state, "model": model}
     url = settings.AGENT_SIM_URL.rstrip("/") + "/simulate"
     try:
         status, body = post_to_sim(url, payload, sim_token(), SIM_TIMEOUT_S)
@@ -147,7 +150,7 @@ class _SimulateView(APIView):
         cleaned = _clean_body(request.data)
         if cleaned is None:
             return Response({"detail": BAD_BODY}, status=400)
-        return _proxy(*cleaned, snapshot_for())
+        return _proxy(*cleaned, snapshot_for(), model_for(workspace_for(request), SIM))
 
 
 class AgentSimulateView(_SimulateView):

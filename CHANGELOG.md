@@ -9,6 +9,13 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **AI models per job**: a new **Settings → AI models** page lets owners and admins pick the model for call
+  audits and fixes, *Suggest with AI* and *Test chat*. The `.env` value stays the default; a choice reaches the
+  next call or run, and an unset or invalid choice falls back to the default. Models whose API key is missing
+  show disabled with the key they need; with no key at all the page lists which key unlocks which job.
+  Editors and viewers see the page read-only. New endpoint `/api/ai-models` and `ai_models` on
+  `/api/workspace`. Live-call models stay in `.env` for now
+  ([KAP-47](https://linear.app/kapil-rohilla/issue/KAP-47/configurable-ai-models-per-purpose-settings-ai-models)).
 - **Disposition lists per agent**: a new **Dispositions** tab holds lists of call outcomes. Each disposition
   has a code, name, description, report group and up to five capture fields (e.g. a required callback time
   for `CBR`), and one is the list's fallback. Each agent has one **Disposition list** setting. The AI reads

@@ -35,7 +35,8 @@ def workspace_payload(ws, can_manage: bool = False):
     return {**hook, "id": ws.id, "name": ws.name, "slug": ws.slug, "dead_air_enabled": ws.dead_air_enabled,
             "recording_enabled": ws.recording_enabled, "audit_enabled": ws.audit_enabled,
             "audit_sample_pct": ws.audit_sample_pct, "audit_weights": weights_for(ws),
-            "audit_instructions": ws.audit_instructions, "audit_fix_auto_apply": ws.audit_fix_auto_apply}
+            "audit_instructions": ws.audit_instructions, "audit_fix_auto_apply": ws.audit_fix_auto_apply,
+            "ai_models": dict(ws.ai_models) if isinstance(ws.ai_models, dict) else {}}
 
 
 class WorkspaceUpdateSerializer(serializers.Serializer):
@@ -47,6 +48,25 @@ class WorkspaceUpdateSerializer(serializers.Serializer):
     audit_instructions = serializers.CharField(max_length=1000, required=False, allow_blank=True)
     audit_fix_auto_apply = StrictBooleanField(required=False)
     webhook_url = serializers.URLField(max_length=500, required=False, allow_blank=True)
+    # {purpose: model id}; null or "" puts a purpose back on the .env default. Purposes not sent are kept.
+    ai_models = serializers.DictField(required=False, allow_empty=True)
+
+    def validate_ai_models(self, value):
+        from aimodels.catalog import MODELS, PURPOSES, allowed
+
+        out = {}
+        for purpose, model in value.items():
+            if purpose not in PURPOSES:
+                raise serializers.ValidationError(f'"{purpose}" isn\'t an AI model setting.')
+            if model is None or model == "":
+                out[purpose] = None
+                continue
+            if not isinstance(model, str) or model not in PURPOSES[purpose].models:
+                raise serializers.ValidationError(f'"{model}" can\'t be used for {PURPOSES[purpose].label}.')
+            if not allowed(purpose, model):
+                raise serializers.ValidationError(f"{model} needs {MODELS[model].key_env} set in .env.")
+            out[purpose] = model
+        return out
 
     def validate_webhook_url(self, value):
         value = value.strip()

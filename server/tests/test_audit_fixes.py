@@ -75,9 +75,11 @@ def gemini(monkeypatch, settings):
         error = None
 
     calls = Calls()
+    calls.models = []
 
-    def fake(prompt, timeout_s):
+    def fake(prompt, timeout_s, model=None):
         calls.append(prompt)
+        calls.models.append(model)
         if calls.error:
             raise calls.error
         out = calls.out(prompt) if callable(calls.out) else calls.out
@@ -133,9 +135,12 @@ def test_suggest_fixes_from_one_call(agent, workspace, gemini, django_capture_on
     c = agent.client
     make_audit(workspace, agent.published_version, "r1", moments=(PRICE, STIFF))
     gemini.out = single_call_out
+    workspace.ai_models = {"audit": "gemini-3.6-pro"}
+    workspace.save()
     r = suggest_call(c, "r1", django_capture_on_commit_callbacks)
     assert r.status_code == 202, r.content
     assert r.json()["status"] == "running"
+    assert AuditFixRun.objects.get().model == "gemini-3.6-pro" and gemini.models == ["gemini-3.6-pro"]
     body = c.get(f"/api/calls/r1/audit/fixes").json()
     assert body["status"] == "ready" and body["scope"] == "call" and body["call"] == "r1"
     assert body["agent_version"] == 1 and body["calls"] == 1 and body["dropped"] == 4
