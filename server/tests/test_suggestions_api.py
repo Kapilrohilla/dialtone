@@ -3,6 +3,7 @@ import copy
 from datetime import timedelta
 
 import pytest
+from django.conf import settings
 from django.utils import timezone
 
 from tests.helpers import assert_isolated
@@ -33,9 +34,11 @@ def gemini(monkeypatch, settings):
         error = None
 
     calls = Calls()
+    calls.models = []
 
-    def fake(prompt, timeout_s):
+    def fake(prompt, timeout_s, model=None):
         calls.append(prompt)
+        calls.models.append(model)
         if calls.error:
             raise calls.error
         return copy.deepcopy(calls.out), {"input": 10, "output": 5}
@@ -61,6 +64,16 @@ def start(c, pk, capture, **body):
 
 
 @pytest.mark.django_db
+def test_suggest_uses_the_workspace_model(wf, gemini, workspace, django_capture_on_commit_callbacks):
+    workspace.ai_models = {"suggest": "gemini-3.6-pro"}
+    workspace.save()
+    c, pk = wf
+    start(c, pk, django_capture_on_commit_callbacks)
+    assert WorkflowSuggestionSet.objects.get(workflow_id=pk).model == "gemini-3.6-pro"
+    assert gemini.models == ["gemini-3.6-pro"]
+
+
+@pytest.mark.django_db
 def test_start_and_read_the_draft(wf, gemini, django_capture_on_commit_callbacks):
     c, pk = wf
     r = start(c, pk, django_capture_on_commit_callbacks, scope="workflow", step_id="")
@@ -76,6 +89,7 @@ def test_start_and_read_the_draft(wf, gemini, django_capture_on_commit_callbacks
     assert body["items"][0]["payload"]["target"]["new_step"]["then"] == {
         "step_id": "s3", "label": "Explained licence types"}
     assert len(gemini) == 1 and '"steps_to_improve"' in gemini[0]
+    assert gemini.models == [settings.SUGGEST_LLM_MODEL]
     # The workflow itself is untouched.
     assert c.get(f"/api/workflows/{pk}").json()["current_revision"] == 1
 
@@ -115,10 +129,10 @@ def test_some_batches_fail(wf, gemini, monkeypatch, django_capture_on_commit_cal
     c.patch(f"/api/workflows/{pk}", {"graph": g}, format="json")
     real = suggest.call_gemini
 
-    def flaky(prompt, timeout_s):
+    def flaky(prompt, timeout_s, model=None):
         if '"id": "x5"' in prompt.split('"steps_to_improve"')[1]:
             raise RuntimeError("boom")
-        return real(prompt, timeout_s)
+        return real(prompt, timeout_s, model)
 
     monkeypatch.setattr(suggest, "call_gemini", flaky)
     start(c, pk, django_capture_on_commit_callbacks, scope="workflow", step_id="", kinds=["answers"])

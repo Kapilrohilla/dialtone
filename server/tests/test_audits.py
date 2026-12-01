@@ -102,9 +102,11 @@ def gemini(monkeypatch, settings):
         error = None
 
     calls = Calls()
+    calls.models = []
 
-    def fake(prompt, timeout_s):
+    def fake(prompt, timeout_s, model=None):
         calls.append(prompt)
+        calls.models.append(model)
         if calls.error:
             raise calls.error
         return copy.deepcopy(calls.out), {"input": 100, "output": 50}
@@ -211,6 +213,18 @@ def test_report_queues_an_audit_once(audits_on, gemini, django_capture_on_commit
     assert audit.agent_version_id == call.agent_version_id
     store(call.room, django_capture_on_commit_callbacks)  # a re-sent report
     assert CallAudit.objects.filter(call=call).count() == 1 and len(gemini) == 1
+    assert gemini.models == ["gemini-test"]
+
+
+def test_audit_uses_the_workspace_model(audits_on, gemini, django_capture_on_commit_callbacks):
+    """Settings → AI models (KAP-47): the next audit runs on and records the workspace's choice."""
+    audits_on.ai_models = {"audit": "gemini-3.6-pro"}
+    audits_on.save()
+    call = make_call(audits_on, version=make_version(audits_on), report=False)
+    store(call.room, django_capture_on_commit_callbacks)
+    audit = CallAudit.objects.get(call=call)
+    assert audit.status == CallAudit.READY and audit.model == "gemini-3.6-pro"
+    assert gemini.models == ["gemini-3.6-pro"]
 
 
 def test_audits_off_never_calls_gemini(workspace, gemini, django_capture_on_commit_callbacks):

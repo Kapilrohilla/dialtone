@@ -144,14 +144,20 @@ these environment variables.
 | Variable | Default | Notes |
 |---|---|---|
 | `SIM_PORT` | `8790` | Port of `dialtone-agent-sim` (text *Test chat*). |
-| `SIM_LLM_MODEL` | `gemini-3.6-flash` | Model the simulator uses (`GOOGLE_API_KEY`). |
+| `SIM_LLM_MODEL` | `gemini-3.6-flash` | Default model the simulator uses (`GOOGLE_API_KEY`). |
 | `AGENT_SIM_URL` | `http://127.0.0.1:8790` | Where the server reaches the simulator. |
-| `SUGGEST_LLM_MODEL` | `gemini-3.6-flash` | Model behind the workflow builder's *Suggest with AI*. |
+| `SUGGEST_LLM_MODEL` | `gemini-3.6-flash` | Default model behind the workflow builder's *Suggest with AI*. |
+| `AUDIT_LLM_MODEL` | empty | Default model for call audits and *Suggest fixes*; empty = `SUGGEST_LLM_MODEL`. |
 | `SUGGEST_DAILY_LIMIT` | `20` | Suggestion runs per workspace per day (failed runs don't count). |
 | `AUDIT_FIX_DAILY_LIMIT` | `20` | *Suggest fixes* runs (from call audits) per workspace per day (failed runs don't count). |
 | `AUDIT_FIX_AUTO_MIN_CONFIDENCE` | `0.8` | Confidence (0–1) a fix needs before *Auto-apply audit fixes to draft* applies it. |
 | `AUDIT_FIX_AUTO_MIN_CALLS` | `3` | Audited calls a problem must appear in before *Auto-apply audit fixes to draft* applies its fix. |
 | `AUDIT_FIX_MIN_CALLS_FOR_SCORES` | `5` | Audited calls each version needs before **Versions** compares its scores with the version before. |
+
+`SIM_LLM_MODEL`, `SUGGEST_LLM_MODEL` and `AUDIT_LLM_MODEL` are defaults. Owners and admins can pick another
+model for each job in **Settings → AI models**; the choice reaches the next call or run. A choice that is unset,
+no longer listed, or whose API key is missing falls back to the `.env` default. Live-call models are still set
+in `.env` only.
 
 ## Deploy-time variables (not in `.env`)
 

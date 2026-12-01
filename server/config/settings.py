@@ -27,6 +27,8 @@ CONSOLE_URL = os.getenv("CONSOLE_URL", "http://localhost:3000/")
 # Which voice pipeline the worker runs; decides which voices an agent may pick.
 AGENT_PIPELINE = os.getenv("AGENT_PIPELINE", "gemini-live")
 AGENT_SIM_URL = os.getenv("AGENT_SIM_URL", "http://127.0.0.1:8790")
+# Test chat's default model (the simulator reads the same .env value); Settings → AI models can override it.
+SIM_LLM_MODEL = os.getenv("SIM_LLM_MODEL", "") or "gemini-3.6-flash"
 # "Voice test" (browser call over WebRTC, no SIP): the worker to dispatch and the LiveKit URL the
 # browser connects to. The default works with `make tunnel`, which forwards port 7880.
 AGENT_NAME = os.getenv("AGENT_NAME", "phone-agent")
@@ -38,6 +40,8 @@ SUGGEST_DAILY_LIMIT = int(os.getenv("SUGGEST_DAILY_LIMIT", "20"))  # runs per wo
 # Call audits: Gemini scores the AI side of finished calls (audits/run.py). Model names get retired (KAP-15), so
 # keep it configurable; it falls back to the Suggest with AI model.
 AUDIT_LLM_MODEL = os.getenv("AUDIT_LLM_MODEL", "") or SUGGEST_LLM_MODEL
+# SUGGEST_LLM_MODEL, AUDIT_LLM_MODEL and SIM_LLM_MODEL are defaults: a workspace may pick another model for each in
+# Settings → AI models (aimodels/catalog.py, KAP-47).
 AUDIT_MAX_CONCURRENT = int(os.getenv("AUDIT_MAX_CONCURRENT") or "2")  # audits running at once per server process
 # Audit fixes (KAP-37): "Suggest fixes" runs per workspace per day (failed runs don't count); what
 # "Auto-apply audit fixes to draft" requires of a fix; how many audited calls a version needs before its scores

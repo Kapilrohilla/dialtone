@@ -188,8 +188,12 @@ class WorkspaceView(APIView):
         data = s.WorkspaceUpdateSerializer(data=request.data)
         data.is_valid(raise_exception=True)
         ws = workspace_for(request)
-        fields = list(data.validated_data)
-        for key, value in data.validated_data.items():
+        changes = dict(data.validated_data)
+        if "ai_models" in changes:
+            choices = {**(ws.ai_models if isinstance(ws.ai_models, dict) else {}), **changes["ai_models"]}
+            changes["ai_models"] = {k: v for k, v in choices.items() if v}
+        fields = list(changes)
+        for key, value in changes.items():
             setattr(ws, key, value)
         if ws.webhook_url and not ws.webhook_secret:
             ws.webhook_secret = secrets.token_hex(32)

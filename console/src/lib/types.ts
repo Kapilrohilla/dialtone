@@ -34,6 +34,33 @@ export type Workspace = {
   webhook_url: string;
   /** Signs webhook bodies (HMAC-SHA256, X-Signature); "" when there is no URL or for non-admins. */
   webhook_secret: string;
+  /** Settings → AI models: {purpose: model id}; a missing purpose uses the server's .env default. */
+  ai_models: Record<string, string>;
+};
+
+/** One model on the AI models page. `available` is false while the API key it needs (`key_env`) isn't set. */
+export type AiModel = { id: string; provider: string; provider_label: string; key_env: string; available: boolean };
+
+/** One job Dialtone uses a model for (GET /api/ai-models). */
+export type AiModelPurpose = {
+  key: string;
+  label: string;
+  description: string;
+  group: string;
+  /** The .env default. */
+  default: AiModel;
+  /** The workspace's choice; null = the default (also when the choice is no longer allowed). */
+  selected: string | null;
+  /** The model the next call or run uses. */
+  effective: string;
+  models: AiModel[];
+};
+
+export type AiModels = {
+  pipeline: string;
+  can_manage: boolean;
+  keys: { env: string; provider: string; set: boolean }[];
+  purposes: AiModelPurpose[];
 };
 
 export type Me = {

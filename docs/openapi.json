@@ -374,6 +374,25 @@
                 }
             }
         },
+        "/api/ai-models": {
+            "get": {
+                "operationId": "ai_models_retrieve",
+                "description": "GET: the AI models page. Changes go through PATCH /api/workspace {\"ai_models\": {...}} (owners and admins).",
+                "tags": [
+                    "ai-models"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "No response body"
+                    }
+                }
+            }
+        },
         "/api/audit-fixes/{run_id}": {
             "get": {
                 "operationId": "audit_fixes_retrieve",

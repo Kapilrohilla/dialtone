@@ -117,6 +117,28 @@ async def test_sim_requires_console_sim_token(make_client):
         await client.close()
 
 
+async def test_sim_uses_the_model_the_dashboard_sends():
+    """Settings → AI models (KAP-47): one model per requested name, kept; a missing or odd name = the default."""
+    built = []
+
+    def factory(name):
+        built.append(name)
+        return FakeModel(repeat=ModelTurn(text=f"hi from {name}"))
+
+    client = TestClient(TestServer(simulate.make_app(None, KEY, SECRET, factory=factory)))
+    await client.start_server()
+    try:
+        replies = []
+        for model in ("gemini-3.6-pro", "gemini-3.6-pro", None, "bad model/../x"):
+            r = await post(client, {**body(), "model": model})
+            assert r.status == 200
+            replies.append((await r.json())["reply"])
+    finally:
+        await client.close()
+    assert built == ["gemini-3.6-pro", None]
+    assert replies == ["hi from gemini-3.6-pro", "hi from gemini-3.6-pro", "hi from None", "hi from None"]
+
+
 async def test_sim_greeting_turn_returns_reply_and_start_step(make_client):
     model = FakeModel(ModelTurn(text="Namaste sir, main Maya bol rahi hoon."))
     client = await make_client(model)

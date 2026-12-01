@@ -49,6 +49,7 @@ def test_simulate_uses_draft_snapshot(member, workspace, captured):
     assert call["url"] == settings.AGENT_SIM_URL.rstrip("/") + "/simulate" and call["timeout"] == 20
     payload = call["payload"]
     assert payload["messages"] == messages and payload["state"] == state and payload["lead"] == {}
+    assert payload["model"] == settings.SIM_LLM_MODEL
     snap = payload["snapshot"]
     assert snap["version"] == 0 and snap["agent_id"] == agent.id
     assert snap["script"][0]["body_rendered"].startswith("Naya draft script (say this")

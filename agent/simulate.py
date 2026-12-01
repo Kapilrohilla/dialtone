@@ -18,6 +18,7 @@ import copy
 import json
 import logging
 import os
+import re
 from dataclasses import asdict, dataclass, field
 from typing import Protocol
 
@@ -259,6 +260,15 @@ def parse_body(body) -> tuple[dict, dict, list[dict], dict | None]:
     return snapshot, lead, clean, state if isinstance(state, dict) else None
 
 
+MODEL_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,79}")
+
+
+def requested_model(body) -> str | None:
+    """The workspace's Test chat model the dashboard sends (Settings → AI models); None = SIM_LLM_MODEL."""
+    model = body.get("model") if isinstance(body, dict) else None
+    return model if isinstance(model, str) and MODEL_NAME.fullmatch(model) else None
+
+
 class Simulation:
     """One request's worth of call: workflow position, outcome, and the tools the model may call."""
 
@@ -420,13 +430,16 @@ async def simulate_turn(model: ChatModel, snapshot: dict, lead: dict, messages: 
     return sim.response(" ".join(said) or NO_REPLY)
 
 
-def make_app(model: ChatModel | None = None, api_key: str | None = None, api_secret: str | None = None
-             ) -> web.Application:
+def make_app(model: ChatModel | None = None, api_key: str | None = None, api_secret: str | None = None,
+             factory=None) -> web.Application:
+    """model: one model for every request (tests). Otherwise factory(name) builds one model per requested model
+    name, kept for later requests; the default factory is GeminiChatModel."""
     key = api_key if api_key is not None else os.getenv("LIVEKIT_API_KEY", "")
     secret = api_secret if api_secret is not None else os.getenv("LIVEKIT_API_SECRET", "")
     # An empty secret would let anyone sign tokens: then every request is refused.
     verifier = api.TokenVerifier(key, secret) if key and secret else None
-    holder: dict = {"model": model}
+    build = factory or GeminiChatModel
+    models: dict[str | None, ChatModel] = {}
 
     def authorised(request: web.Request) -> bool:
         bearer = request.headers.get("Authorization", "").removeprefix("Bearer ").strip()
@@ -447,10 +460,14 @@ def make_app(model: ChatModel | None = None, api_key: str | None = None, api_sec
             return web.json_response({"detail": "Send a JSON object."}, status=400)
         try:
             snapshot, lead, messages, state = parse_body(body)
-            if holder["model"] is None:
-                holder["model"] = GeminiChatModel()
+            chat = model
+            if chat is None:
+                name = requested_model(body)
+                if name not in models:
+                    models[name] = build(name)
+                chat = models[name]
             result = await asyncio.wait_for(
-                simulate_turn(holder["model"], snapshot, lead, messages, state), REQUEST_BUDGET_S
+                simulate_turn(chat, snapshot, lead, messages, state), REQUEST_BUDGET_S
             )
         except BadRequest as e:
             return web.json_response({"detail": str(e)}, status=400)

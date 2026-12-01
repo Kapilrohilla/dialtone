@@ -7,6 +7,7 @@ import { useToast } from "@/components/ui";
 import { ApiError, apiFetch, isSignedOut } from "@/lib/api";
 import { applyFavicon, applyPalette } from "@/lib/palette";
 import type {
+  AiModels,
   Agent,
   CallFeedback,
   CallFeedbackInput,
@@ -76,10 +77,20 @@ export function useUpdateWorkspace() {
     mutationFn: (
       body: Partial<
         Pick<Workspace, "dead_air_enabled" | "recording_enabled" | "audit_enabled" | "audit_sample_pct" | "audit_weights" | "audit_instructions" | "audit_fix_auto_apply" | "webhook_url">
-      >,
+      > & { ai_models?: Record<string, string | null> },
     ) => apiFetch<Workspace>("/api/workspace", { method: "PATCH", json: body }),
-    onSuccess: (workspace) => qc.setQueryData<Me>(meKey, (me) => (me ? { ...me, workspace } : me)),
+    onSuccess: (workspace, body) => {
+      qc.setQueryData<Me>(meKey, (me) => (me ? { ...me, workspace } : me));
+      if (body.ai_models) void qc.invalidateQueries({ queryKey: aiModelsKey });
+    },
   });
+}
+
+const aiModelsKey = ["ai-models"];
+
+/** Settings → AI models: each job's .env default, the workspace's choice and the models it may pick. */
+export function useAiModels() {
+  return useQuery({ queryKey: aiModelsKey, queryFn: () => apiFetch<AiModels>("/api/ai-models") });
 }
 
 export function useLogout() {

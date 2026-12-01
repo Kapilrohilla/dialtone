@@ -17,6 +17,8 @@ from django.db import close_old_connections, transaction
 from django.db.models import F
 from django.utils import timezone
 
+from aimodels.catalog import AUDIT
+from aimodels.resolve import model_for
 from calls.models import Call
 
 from . import build as build_mod
@@ -37,7 +39,7 @@ SWEEP_BATCH = 20
 ERROR_FAILED = "Couldn't audit this call. Try again."
 ERROR_TOO_LONG = "The audit took too long. Try again."
 ERROR_NO_KEY = "Audits aren't set up yet. Ask an admin to add a Google API key."
-ERROR_MODEL = "The audit model isn't available. Ask an admin to check AUDIT_LLM_MODEL."
+ERROR_MODEL = "The audit model isn't available. Ask an admin to check Settings → AI models or AUDIT_LLM_MODEL."
 
 SYSTEM = f"""You audit phone calls made by an AI voice agent in India (Hindi, Hinglish and English). The goal is
 to make the agent sound like a good human telecaller. Score only the AI agent's side of the call, never the caller.
@@ -112,12 +114,12 @@ RESPONSE_SCHEMA = {
 
 # -- Gemini ------------------------------------------------------------------------------------------
 
-def call_gemini(prompt: str, timeout_s: float) -> tuple[dict, dict]:
+def call_gemini(prompt: str, timeout_s: float, model: str | None = None) -> tuple[dict, dict]:
     """(parsed JSON, usage). Raises on any failure; the caller retries or stores an error."""
     from google import genai
     from google.genai import types
 
-    model = settings.AUDIT_LLM_MODEL
+    model = model or settings.AUDIT_LLM_MODEL
     client = genai.Client(api_key=settings.GOOGLE_API_KEY,
                           http_options=types.HttpOptions(timeout=max(1000, int(timeout_s * 1000))))
     config = types.GenerateContentConfig(
@@ -184,7 +186,7 @@ def create(call: Call, user=None) -> CallAudit:
         return CallAudit.objects.create(
             call=call, workspace_id=call.workspace_id, agent_version=call.agent_version,
             workflow_revision=_workflow_revision(call.agent_version), created_by=user,
-            rubric_version=RUBRIC_VERSION, model=settings.AUDIT_LLM_MODEL,
+            rubric_version=RUBRIC_VERSION, model=model_for(call.workspace, AUDIT),
         )
 
 
@@ -234,7 +236,7 @@ def _finish(audit_id: int, attempt: int, **fields) -> bool:
     return True
 
 
-def _ask(prompt: str, inp, weights, deadline: float) -> tuple[dict, dict]:
+def _ask(prompt: str, inp, weights, deadline: float, model: str) -> tuple[dict, dict]:
     """(scorecard, usage). One retry when the call fails or its output doesn't hold up, if time allows."""
     tokens = {"input": 0, "output": 0}
     last: Exception | None = None
@@ -243,7 +245,7 @@ def _ask(prompt: str, inp, weights, deadline: float) -> tuple[dict, dict]:
         if last is not None and left < RETRY_MIN_LEFT_S:
             break
         try:
-            data, usage = call_gemini(prompt, min(CALL_TIMEOUT_S, max(left, 1.0)))
+            data, usage = call_gemini(prompt, min(CALL_TIMEOUT_S, max(left, 1.0)), model=model)
             tokens = {k: tokens[k] + usage.get(k, 0) for k in tokens}
             return scorecard(data, inp, weights), tokens
         except Exception as e:  # noqa: BLE001 - retried once, then stored as the audit's error
@@ -275,9 +277,11 @@ def run(audit_id: int) -> None:
             return
         weights = weights_for(audit.workspace)
         prompt = build_mod.prompt_for(inp, audit.workspace.audit_instructions)
-        card, tokens = _ask(prompt, inp, weights, began + BUDGET_S)
+        # The workspace's choice at run time (Settings → AI models), so the audit records the model that scored it.
+        model = model_for(audit.workspace, AUDIT)
+        card, tokens = _ask(prompt, inp, weights, began + BUDGET_S, model)
         stored = _finish(
-            audit_id, attempt, status=CallAudit.READY, error="", weights=weights, model=settings.AUDIT_LLM_MODEL,
+            audit_id, attempt, status=CallAudit.READY, error="", weights=weights, model=model,
             tokens_in=tokens["input"], tokens_out=tokens["output"], **card,
         )
         logger.info("audit: %s ready in %.1f s, score %s, tokens in=%d out=%d%s", audit_id,

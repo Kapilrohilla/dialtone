@@ -10,6 +10,8 @@ from django.utils import timezone
 from rest_framework import serializers, status
 from rest_framework.response import Response
 
+from aimodels.catalog import SUGGEST
+from aimodels.resolve import model_for
 from voiceagents.serializers import display_name
 
 from . import suggest
@@ -141,7 +143,7 @@ class SuggestionsView(_Base):
                 workflow=wf, base_revision=cur, scope=data["scope"], kinds=kinds,
                 step_ids=step_ids, total_steps=total,
                 step_fingerprints={sid: fingerprint(cur.graph, sid) for sid in step_ids},
-                model=settings.SUGGEST_LLM_MODEL, created_by=request.user,
+                model=model_for(wf.workspace, SUGGEST), created_by=request.user,
             )
         transaction.on_commit(lambda: suggest.start(run.id))
         run = Set.objects.select_related("created_by", "base_revision").get(pk=run.pk)

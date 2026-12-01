@@ -50,6 +50,7 @@ export const me: Me = {
     audit_fix_auto_apply: false,
     webhook_url: "",
     webhook_secret: "",
+    ai_models: {},
   },
   preferences: { appearance: "system", notify_needs_person: true, notify_daily_summary: false, time_zone: "Asia/Kolkata" },
 };
