@@ -1,13 +1,13 @@
 from django.conf import settings
 from django.db import models
-from django.db.models import Q
 
 FAQ_TITLE = "FAQ"
 
 
 class KnowledgeDocument(models.Model):
-    """A knowledge document. ``kind == "faq"`` is the workspace FAQ (KAP-48): one per workspace, never archived, edited
-    as entries (``FaqEntry``) whose rendered text is written to its revisions, and always included on publish."""
+    """A knowledge document. ``kind == "faq"`` is a FAQ: edited as entries (``FaqEntry``) whose rendered text is
+    written to its revisions. A workspace may have any number of FAQs; like documents, an agent quotes the ones
+    linked to it."""
 
     DOC, FAQ = "doc", "faq"
     KINDS = [(DOC, "Document"), (FAQ, "FAQ")]
@@ -21,15 +21,6 @@ class KnowledgeDocument(models.Model):
 
     class Meta:
         ordering = ["-updated_at", "-id"]
-        constraints = [
-            models.UniqueConstraint(fields=["workspace"], condition=Q(kind="faq"), name="one_faq_per_workspace"),
-        ]
-
-    @classmethod
-    def faq_for(cls, workspace) -> "KnowledgeDocument":
-        """The workspace FAQ, created on first use."""
-        doc, _ = cls.objects.get_or_create(workspace=workspace, kind=cls.FAQ, defaults={"title": FAQ_TITLE})
-        return doc
 
     @property
     def current(self):
@@ -54,7 +45,7 @@ class KnowledgeRevision(models.Model):
 
 
 class FaqEntry(models.Model):
-    """One question and answer of the workspace FAQ. Each save re-renders the FAQ into a new ``KnowledgeRevision``;
+    """One question and answer of a FAQ. Each save re-renders the FAQ into a new ``KnowledgeRevision``;
     ``revision`` is the FAQ revision that save wrote, so an entry is unpublished while the published agent quotes
     an older one."""
 

@@ -1,14 +1,14 @@
-"""The workspace FAQ (KAP-48): entries edited one by one, rendered into the FAQ document's revisions.
+"""FAQs (KAP-48): entries edited one by one, rendered into the FAQ document's revisions.
 
-Agents read knowledge as Markdown from their published snapshot, so the FAQ is written there as one document like any
-other. ``voiceagents.publish.resolve`` always adds it (when it has entries); nothing on the agent side changes.
+Agents read knowledge as Markdown from their published snapshot, so a FAQ is written there as one document like any
+other. A workspace may have several FAQs; each reaches the agents linked to it, exactly like a document.
 """
 import csv
 import io
 
 from django.db import transaction
 
-from .models import FaqEntry, KnowledgeDocument, add_revision
+from .models import FAQ_TITLE, FaqEntry, KnowledgeDocument, add_revision
 
 MAX_QUESTION = 300
 MAX_ANSWER = 4000
@@ -95,10 +95,9 @@ def rewrite(doc: KnowledgeDocument, user, touched: list[FaqEntry] = ()) -> int:
     return rev.number
 
 
-def create(workspace, data: dict, user, source_group=None) -> FaqEntry:
+def create(doc: KnowledgeDocument, data: dict, user, source_group=None) -> FaqEntry:
     fields = clean(data)
     with transaction.atomic():
-        doc = KnowledgeDocument.faq_for(workspace)
         entry = FaqEntry.objects.create(document=doc, created_by=user, updated_by=user, source_group=source_group,
                                         **fields)
         rewrite(doc, user, [entry])
@@ -125,7 +124,7 @@ def delete(entry: FaqEntry, user) -> None:
         rewrite(doc, user)
 
 
-def import_csv(workspace, text: str, user) -> int:
+def import_csv(doc: KnowledgeDocument, text: str, user) -> int:
     """Add entries from CSV text with a header row: question, answer, category (optional), alternates (optional,
     separated by "|"). All rows or none. Returns how many were added."""
     reader = csv.DictReader(io.StringIO(text))
@@ -148,24 +147,30 @@ def import_csv(workspace, text: str, user) -> int:
     if not rows:
         raise Invalid("The file has no questions.")
     with transaction.atomic():
-        doc = KnowledgeDocument.faq_for(workspace)
         made = [FaqEntry.objects.create(document=doc, created_by=user, updated_by=user, **r) for r in rows]
         rewrite(doc, user, made)
     return len(made)
 
 
-def published_revision(workspace) -> int | None:
-    """The FAQ revision the workspace's published agent quotes: 0 when it quotes none, None with no published
-    agent."""
+def default_title(workspace) -> str:
+    """"FAQ", or "FAQ 2", "FAQ 3"… when the workspace already has a FAQ by that name."""
+    taken = set(KnowledgeDocument.objects.filter(workspace=workspace, kind=KnowledgeDocument.FAQ, archived=False)
+                .values_list("title", flat=True))
+    n = 1
+    while (title := FAQ_TITLE if n == 1 else f"{FAQ_TITLE} {n}") in taken:
+        n += 1
+    return title
+
+
+def published_revision(doc: KnowledgeDocument) -> int | None:
+    """The revision of this FAQ the workspace's published agent quotes: 0 when it quotes none of it, None when no
+    published agent links this FAQ (callers then hear none of it whatever is published)."""
     from voiceagents.models import Agent
 
-    agent = (Agent.objects.filter(workspace=workspace, status=Agent.PUBLISHED)
+    agent = (Agent.objects.filter(workspace_id=doc.workspace_id, status=Agent.PUBLISHED)
              .select_related("published_version").first())
-    if agent is None or agent.published_version is None:
+    if agent is None or agent.published_version is None or not agent.knowledge.filter(pk=doc.pk).exists():
         return None
-    doc = KnowledgeDocument.objects.filter(workspace=workspace, kind=KnowledgeDocument.FAQ).first()
-    if doc is None:
-        return 0
     for k in (agent.published_version.snapshot or {}).get("knowledge") or []:
         if isinstance(k, dict) and k.get("id") == doc.id:
             return k.get("revision") or 0

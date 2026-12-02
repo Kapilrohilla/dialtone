@@ -225,7 +225,9 @@ function Outcome({ g, editable, timeZone }: { g: QuestionDetail; editable: boole
               ? `Live since ${g.resolution.resolved_in_version.agent} v${g.resolution.resolved_in_version.number}.`
               : "Not published yet: callers don't hear it until an agent is published."}
           </p>
-          {g.resolution.destination === "faq" && <Link href="/knowledge/faq">Open the FAQ</Link>}
+          {g.resolution.destination === "faq" && typeof g.resolution.target.faq_id === "number" && (
+            <Link href={`/knowledge/${g.resolution.target.faq_id}`}>Open {typeof g.resolution.target.name === "string" ? g.resolution.target.name : "the FAQ"}</Link>
+          )}
         </>
       )}
       {g.status === "rejected" && g.rejection && (
@@ -257,8 +259,8 @@ function AnswerForm({ g, onDone }: { g: QuestionDetail; onDone: () => void }) {
   const reject = useRejectQuestion(g.id);
   const merge = useMergeQuestion(g.id);
   const draft = useDraftAnswer(g.id);
-  const faq = useFaq();
   const docs = useKnowledgeList();
+  const faqs = docs.data?.filter((d) => d.kind === "faq") ?? [];
   const { data: agents } = useAgents();
   const workflows = useWorkflows();
   const open = useQuestions({ status: "needs_review" });
@@ -269,6 +271,10 @@ function AnswerForm({ g, onDone }: { g: QuestionDetail; onDone: () => void }) {
   const [dest, setDest] = useState<QuestionDestination>(g.draft?.destination || "faq");
   const [category, setCategory] = useState(g.category);
   const [docId, setDocId] = useState("");
+  const [faqPick, setFaqPick] = useState("");
+  // With one FAQ there is nothing to pick; with none, the server makes the first one.
+  const faqId = faqPick || (faqs.length === 1 ? String(faqs[0].id) : "");
+  const faq = useFaq(faqId ? Number(faqId) : undefined);
   const [agentId, setAgentId] = useState("");
   const [workflowId, setWorkflowId] = useState("");
   const [stepId, setStepId] = useState("");
@@ -291,8 +297,8 @@ function AnswerForm({ g, onDone }: { g: QuestionDetail; onDone: () => void }) {
   }, [g.draft_answers, g.draft, draft]);
 
   const target: ResolveBody["target"] =
-    dest === "document" ? { document_id: Number(docId) } : dest === "script" ? { agent_id: Number(agentId) } : dest === "workflow" ? { workflow_id: Number(workflowId), step_id: stepId } : undefined;
-  const ready = answer.trim() && (dest === "faq" || (dest === "document" && docId) || (dest === "script" && agentId) || (dest === "workflow" && workflowId && stepId));
+    dest === "faq" ? (faqId ? { faq_id: Number(faqId) } : undefined) : dest === "document" ? { document_id: Number(docId) } : dest === "script" ? { agent_id: Number(agentId) } : dest === "workflow" ? { workflow_id: Number(workflowId), step_id: stepId } : undefined;
+  const ready = answer.trim() && ((dest === "faq" && docs.data && (faqs.length === 0 || faqId)) || (dest === "document" && docId) || (dest === "script" && agentId) || (dest === "workflow" && workflowId && stepId));
   const others = [...(open.data?.results ?? []), ...(collecting.data?.results ?? [])].filter((o) => o.id !== g.id);
 
   function save() {
@@ -346,6 +352,16 @@ function AnswerForm({ g, onDone }: { g: QuestionDetail; onDone: () => void }) {
 
       {dest === "faq" && (
         <>
+          {faqs.length > 1 && (
+            <Field label="FAQ" control="select" value={faqId} onChange={(e) => setFaqPick(e.target.value)}>
+              <option value="">Pick a FAQ</option>
+              {faqs.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.title}
+                </option>
+              ))}
+            </Field>
+          )}
           <Field label="FAQ category" value={category} list="question-faq-categories" maxLength={80} onChange={(e) => setCategory(e.target.value)} />
           <datalist id="question-faq-categories">
             {faq.data?.categories.map((c) => <option key={c} value={c} />)}
@@ -355,7 +371,7 @@ function AnswerForm({ g, onDone }: { g: QuestionDetail; onDone: () => void }) {
       {dest === "document" && (
         <Field label="Knowledge document" control="select" value={docId} onChange={(e) => setDocId(e.target.value)}>
           <option value="">Pick a document</option>
-          {docs.data?.map((d) => (
+          {docs.data?.filter((d) => d.kind === "doc").map((d) => (
             <option key={d.id} value={d.id}>{d.title}</option>
           ))}
         </Field>

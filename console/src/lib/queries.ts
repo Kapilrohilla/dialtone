@@ -40,6 +40,7 @@ import type {
   Instance,
   InstanceUpdate,
   KnowledgeDoc,
+  KnowledgeKind,
   KnowledgeListItem,
   LiveCall,
   Me,
@@ -572,12 +573,17 @@ export function useKnowledgeDoc(id: number | undefined) {
   });
 }
 
+/** A document as the knowledge list shows it: everything but its text. */
+export function toListItem({ id, kind, title, updated_at, current_revision, used_by, agents, size, edited_by }: KnowledgeDoc): KnowledgeListItem {
+  return { id, kind, title, updated_at, current_revision, used_by, agents, size, edited_by };
+}
+
 /** A document the server just returned: cached, and added to the list so it can be selected before the list refetches. */
 function useRememberDoc() {
   const qc = useQueryClient();
   return (doc: KnowledgeDoc) => {
     qc.setQueryData(knowledgeDocKey(doc.id), doc);
-    const item: KnowledgeListItem = { id: doc.id, title: doc.title, updated_at: doc.updated_at, current_revision: doc.current_revision, used_by: doc.used_by };
+    const item = toListItem(doc);
     qc.setQueryData<KnowledgeListItem[]>(knowledgeListKey, (list) =>
       list ? (list.some((d) => d.id === doc.id) ? list.map((d) => (d.id === doc.id ? item : d)) : [...list, item]) : list,
     );
@@ -585,13 +591,30 @@ function useRememberDoc() {
   };
 }
 
+/** A document (`title` required) or, with kind "faq", an empty FAQ (the server names it "FAQ", "FAQ 2"…). */
 export function useCreateDoc() {
   const remember = useRememberDoc();
   const toast = useToast();
   return useMutation({
-    mutationFn: (body: { title: string; body_md: string }) => apiFetch<KnowledgeDoc>("/api/knowledge", { method: "POST", json: body }),
+    mutationFn: (body: { kind?: KnowledgeKind; title?: string; body_md?: string }) => apiFetch<KnowledgeDoc>("/api/knowledge", { method: "POST", json: body }),
     onSuccess: remember,
-    onError: (e) => toast.show(e instanceof ApiError ? e.detail : "Could not create the document.", "bad"),
+    onError: (e, body) => toast.show(e instanceof ApiError ? e.detail : `Could not create the ${body.kind === "faq" ? "FAQ" : "document"}.`, "bad"),
+  });
+}
+
+/** Set which agents quote a document or FAQ. Agents hear the change once they are published again. */
+export function useLinkAgents(id: number) {
+  const qc = useQueryClient();
+  const remember = useRememberDoc();
+  const toast = useToast();
+  return useMutation({
+    mutationFn: (agents: number[]) => apiFetch<KnowledgeDoc>(`/api/knowledge/${id}/agents`, { method: "PUT", json: { agents } }),
+    onSuccess: (doc) => {
+      void invalidateOutdatedFlags(qc);
+      void qc.invalidateQueries({ queryKey: ["knowledge", "faq", id] });
+      return remember(doc);
+    },
+    onError: (e) => toast.show(e instanceof ApiError ? e.detail : "Could not change the agents.", "bad"),
   });
 }
 
@@ -1186,23 +1209,26 @@ export function useDuplicateDispositionList() {
   });
 }
 
-// ---- FAQ (KAP-48) ----
+// ---- FAQs (KAP-48) ----
 
-export const faqKey = ["knowledge", "faq"] as const;
+export const faqsKey = ["knowledge", "faq"] as const;
+export const faqKey = (id: number) => [...faqsKey, id] as const;
 
-export function useFaq() {
-  return useQuery({ queryKey: faqKey, queryFn: () => apiFetch<Faq>("/api/knowledge/faq") });
+export function useFaq(id: number | undefined) {
+  return useQuery({ queryKey: faqKey(id ?? 0), queryFn: () => apiFetch<Faq>(`/api/knowledge/${id}/faq`), enabled: id !== undefined });
 }
 
 export type FaqWrite = Pick<FaqEntry, "question" | "answer" | "category" | "alternates">;
 
+/** After an entry changes: the FAQs, the list (a FAQ's size and edit time) and the outdated flags. */
 function useFaqDone(message: string) {
   const qc = useQueryClient();
   const toast = useToast();
   return () => {
     toast.show(message, "ok");
     void invalidateOutdatedFlags(qc);
-    return qc.invalidateQueries({ queryKey: faqKey });
+    void qc.invalidateQueries({ queryKey: knowledgeListKey, exact: true });
+    return qc.invalidateQueries({ queryKey: faqsKey });
   };
 }
 
@@ -1210,18 +1236,18 @@ function failToast(toast: ReturnType<typeof useToast>, fallback: string) {
   return (e: unknown) => toast.show(e instanceof ApiError ? e.detail : fallback, "bad");
 }
 
-export function useCreateFaqEntry() {
-  const done = useFaqDone("Added. Publish an agent so callers hear it.");
+export function useCreateFaqEntry(faqId: number) {
+  const done = useFaqDone("Added. Publish an agent that uses this FAQ so callers hear it.");
   const toast = useToast();
   return useMutation({
-    mutationFn: (body: FaqWrite) => apiFetch<FaqEntry>("/api/knowledge/faq", { method: "POST", json: body }),
+    mutationFn: (body: FaqWrite) => apiFetch<FaqEntry>(`/api/knowledge/${faqId}/faq`, { method: "POST", json: body }),
     onSuccess: done,
     onError: failToast(toast, "Could not add the question."),
   });
 }
 
 export function useUpdateFaqEntry() {
-  const done = useFaqDone("Saved. Publish an agent so callers hear the change.");
+  const done = useFaqDone("Saved. Publish an agent that uses this FAQ so callers hear the change.");
   const toast = useToast();
   return useMutation({
     mutationFn: ({ id, ...body }: Partial<FaqWrite> & { id: number }) => apiFetch<FaqEntry>(`/api/knowledge/faq/${id}`, { method: "PATCH", json: body }),
@@ -1240,18 +1266,19 @@ export function useDeleteFaqEntry() {
   });
 }
 
-export function useImportFaq() {
+export function useImportFaq(faqId: number) {
   const qc = useQueryClient();
   const toast = useToast();
   return useMutation({
     mutationFn: (file: File) => {
       const form = new FormData();
       form.append("file", file);
-      return apiFetch<Faq & { added: number }>("/api/knowledge/faq/import", { method: "POST", body: form });
+      return apiFetch<Faq & { added: number }>(`/api/knowledge/${faqId}/faq/import`, { method: "POST", body: form });
     },
     onSuccess: (faq) => {
       toast.show(`Added ${faq.added} question${faq.added === 1 ? "" : "s"}.`, "ok");
-      qc.setQueryData(faqKey, faq);
+      qc.setQueryData(faqKey(faqId), faq);
+      void qc.invalidateQueries({ queryKey: knowledgeListKey, exact: true });
       return invalidateOutdatedFlags(qc);
     },
     onError: failToast(toast, "Could not import the file."),
@@ -1317,7 +1344,8 @@ function useQuestionAction<B, R extends QuestionDetail = QuestionDetail>(id: num
       qc.setQueryData(questionKey(detail.id), detail);
       return Promise.all([
         qc.invalidateQueries({ queryKey: questionsKey }),
-        qc.invalidateQueries({ queryKey: faqKey }),
+        qc.invalidateQueries({ queryKey: faqsKey }),
+        qc.invalidateQueries({ queryKey: knowledgeListKey, exact: true }),
         invalidateOutdatedFlags(qc),
       ]);
     },

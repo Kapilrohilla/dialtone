@@ -1,38 +1,43 @@
 "use client";
 
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Search } from "lucide-react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useRef, useState } from "react";
-import { Button, Dialog, StateBlock } from "@/components/ui";
+import { Suspense, useEffect, useMemo, useState } from "react";
+import { Button, Chip, Menu, Segmented, StateBlock, Table, Td, Th, type MenuItem } from "@/components/ui";
 import { TopBar } from "@/components/shell/TopBar";
 import { ApiError } from "@/lib/api";
-import type { KnowledgeDoc } from "@/lib/types";
-import { useCreateDoc, useDeleteDoc, useKnowledgeDoc, useKnowledgeList, useMe, useRevisions, useSaveDoc, type DocUpdate } from "@/lib/queries";
+import { timeAgo } from "@/lib/format";
+import { useCreateDoc, useKnowledgeList, useMe } from "@/lib/queries";
 import { canEdit as roleCanEdit } from "@/lib/roles";
-import { useLeaveGuard } from "@/lib/useLeaveGuard";
-import { DocEditor, type EditorMode } from "./_components/DocEditor";
-import { DocList, usedBy } from "./_components/DocList";
+import type { KnowledgeKind, KnowledgeListItem } from "@/lib/types";
+import { DeleteDocDialog, RenameDocDialog } from "./_components/DocDialogs";
+import { LinkAgentsDialog } from "./_components/LinkAgentsDialog";
+import { NewMenu } from "./_components/NewMenu";
 import { UploadButton } from "./_components/UploadButton";
-import { VersionHistory } from "./_components/VersionHistory";
 import styles from "./knowledge.module.css";
 
-/** The text being edited, plus the saved text (and its revision) it was started from. */
-type Draft = { id: number; rev: number; baseTitle: string; baseBody: string; title: string; body: string };
+type TypeFilter = "all" | KnowledgeKind;
+type UseFilter = "all" | "used" | "unused";
+type SortKey = "title" | "used_by" | "updated_at";
+type Sort = { key: SortKey; desc: boolean };
 
-/** One field after a save: a saved field is now the saved text, an unedited one takes the server's text (it may
- *  be newer), and an edit made while saving stays. */
-function settle(value: string, base: string, sent: string | undefined, saved: string, norm: (v: string) => string) {
-  if (sent !== undefined) return { value: norm(value) === sent ? saved : value, base: saved };
-  if (norm(value) === base) return { value: saved, base: saved };
-  return { value, base };
+const PAGE_SIZE = 20;
+
+const TYPES: { value: TypeFilter; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "doc", label: "Documents" },
+  { value: "faq", label: "FAQs" },
+];
+
+const plural = (n: number, word: string) => `${n.toLocaleString("en-IN")} ${word}${n === 1 ? "" : "s"}`;
+const sizeOf = (d: KnowledgeListItem) => (d.kind === "faq" ? plural(d.size, "question") : plural(d.size, "word"));
+
+function compare(a: KnowledgeListItem, b: KnowledgeListItem, key: SortKey) {
+  if (key === "title") return a.title.localeCompare(b.title, undefined, { sensitivity: "base" });
+  if (key === "used_by") return a.used_by - b.used_by;
+  return a.updated_at.localeCompare(b.updated_at);
 }
-
-function afterSave(d: Draft, saved: KnowledgeDoc, sent: DocUpdate): Draft {
-  const title = settle(d.title, d.baseTitle, sent.title, saved.title, (v) => v.trim());
-  const body = settle(d.body, d.baseBody, sent.body_md, saved.body_md, (v) => v);
-  return { ...d, rev: saved.current_revision, title: title.value, baseTitle: title.base, body: body.value, baseBody: body.base };
-}
-
-const seed = (d: KnowledgeDoc): Draft => ({ id: d.id, rev: d.current_revision, baseTitle: d.title, baseBody: d.body_md, title: d.title, body: d.body_md });
 
 export default function KnowledgePage() {
   // useSearchParams needs a Suspense boundary for the static build.
@@ -52,148 +57,193 @@ function Knowledge() {
   const editable = roleCanEdit(me?.role);
   const timeZone = me?.preferences.time_zone ?? "Asia/Kolkata";
 
-  const fromUrl = Number(params.get("doc")) || undefined;
-  const [selected, setSelected] = useState<number | undefined>(fromUrl);
+  const [q, setQ] = useState("");
+  const [type, setType] = useState<TypeFilter>(params.get("type") === "faq" ? "faq" : params.get("type") === "doc" ? "doc" : "all");
+  const [use, setUse] = useState<UseFilter>("all");
+  const [sort, setSort] = useState<Sort>({ key: "updated_at", desc: true });
+  const [page, setPage] = useState(0);
+  const [renaming, setRenaming] = useState<KnowledgeListItem | null>(null);
+  const [linking, setLinking] = useState<KnowledgeListItem | null>(null);
+  const [deleting, setDeleting] = useState<KnowledgeListItem | null>(null);
+
+  // Links from before documents had their own page: /knowledge?doc=12.
+  const legacy = Number(params.get("doc")) || undefined;
+  useEffect(() => {
+    if (legacy) router.replace(`/knowledge/${legacy}`);
+  }, [legacy, router]);
+
   const docs = list.data;
-  const docId = docs ? (docs.find((d) => d.id === selected) ?? docs[0])?.id : undefined;
+  const rows = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    const out = (docs ?? []).filter(
+      (d) =>
+        (type === "all" || d.kind === type) &&
+        (use === "all" || (use === "used" ? d.used_by > 0 : d.used_by === 0)) &&
+        (!needle || d.title.toLowerCase().includes(needle)),
+    );
+    return out.sort((a, b) => compare(a, b, sort.key) * (sort.desc ? -1 : 1));
+  }, [docs, q, type, use, sort]);
 
-  const doc = useKnowledgeDoc(docId);
-  const revisions = useRevisions(docId);
-  const [draft, setDraft] = useState<Draft | null>(null);
-  const save = useSaveDoc(docId ?? 0, (saved, sent) => setDraft((d) => (d && d.id === saved.id ? afterSave(d, saved, sent) : d)));
-  const [mode, setMode] = useState<EditorMode>("rich");
-  const [history, setHistory] = useState(false);
-  const remove = useDeleteDoc();
-  const [deleting, setDeleting] = useState(false);
+  const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+  const at = Math.min(page, pages - 1);
+  const shown = rows.slice(at * PAGE_SIZE, (at + 1) * PAGE_SIZE);
+  const open = (id: number) => router.push(`/knowledge/${id}`);
 
-  // A newly loaded document starts a fresh draft. A newer saved revision replaces an untouched draft silently;
-  // an edited one is kept and the person is told.
-  const loaded = doc.data;
-  const touched = (d: Draft) => d.title.trim() !== d.baseTitle || d.body !== d.baseBody;
-  let newerSaved = false;
-  if (loaded) {
-    if (draft?.id !== loaded.id) setDraft(seed(loaded));
-    else if (loaded.current_revision > draft.rev) {
-      if (touched(draft)) newerSaved = true;
-      else setDraft(seed(loaded));
+  function newItem(kind: KnowledgeKind) {
+    create.mutate(kind === "faq" ? { kind } : { title: "Untitled document", body_md: "" }, { onSuccess: (d) => open(d.id) });
+  }
+
+  function filter<T>(set: (v: T) => void) {
+    return (v: T) => {
+      set(v);
+      setPage(0);
+    };
+  }
+
+  function sortBy(key: SortKey) {
+    setSort((s) => (s.key === key ? { key, desc: !s.desc } : { key, desc: key !== "title" }));
+    setPage(0);
+  }
+
+  function menu(d: KnowledgeListItem): MenuItem[] {
+    const items: MenuItem[] = [{ label: "Open", onSelect: () => open(d.id) }];
+    if (editable) {
+      items.push(
+        { label: "Rename", onSelect: () => setRenaming(d) },
+        { label: "Choose agents…", onSelect: () => setLinking(d) },
+        { label: "Delete", danger: true, onSelect: () => setDeleting(d) },
+      );
     }
+    return items;
   }
-
-  const current = loaded && draft?.id === loaded.id ? { doc: loaded, draft } : null;
-  // Only the fields this person edited are sent, so a newer saved body is never replaced by an old one.
-  const changes: DocUpdate = {};
-  if (current) {
-    if (current.draft.title.trim() !== current.draft.baseTitle) changes.title = current.draft.title.trim();
-    if (current.draft.body !== current.draft.baseBody) changes.body_md = current.draft.body;
-  }
-  const dirty = Object.keys(changes).length > 0;
-  const { pending, guarded, stay, leave } = useLeaveGuard(dirty);
-
-  const latest = useRef({ dirty, changes, canSave: editable && !save.isPending, save });
-  useEffect(() => {
-    latest.current = { dirty, changes, canSave: editable && !save.isPending, save };
-  });
-
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== "s") return;
-      e.preventDefault();
-      const { dirty, changes, canSave, save } = latest.current;
-      if (dirty && canSave) save.mutate(changes);
-    }
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, []);
-
-  function open(id: number) {
-    setDraft(null);
-    setSelected(id);
-    router.replace(`/knowledge?doc=${id}`);
-  }
-
-  const switchTo = (id: number) => id !== docId && guarded(() => open(id));
-
-  /** Deletes the open document (unsaved edits go with it), then opens the next one, if any. */
-  function deleteOpen(id: number) {
-    remove.mutate(id, {
-      onSuccess: () => {
-        setDeleting(false);
-        setDraft(null);
-        const next = docs?.find((d) => d.id !== id);
-        if (next) open(next.id);
-        else {
-          setSelected(undefined);
-          router.replace("/knowledge");
-        }
-      },
-      onError: () => setDeleting(false),
-    });
-  }
-  const newDocument = () =>
-    guarded(() => create.mutate({ title: "Untitled document", body_md: "" }, { onSuccess: (d) => open(d.id) }));
 
   const empty = docs?.length === 0;
-  const loadTheirs = () => loaded && guarded(() => setDraft(seed(loaded)));
-  const restore = (body: string) =>
-    guarded(() => {
-      setDraft((d) => (d ? { ...d, body } : d));
-      setHistory(false);
-    });
+  const actions = editable && !meLoading && !empty;
   const topBar = (
     <TopBar
       title="Knowledge base"
-      secondary={editable && !empty && !meLoading ? <UploadButton onUploaded={(d) => guarded(() => open(d.id))} /> : undefined}
-      primary={
-        editable && !empty && !meLoading ? (
-          <Button variant="primary" disabled={!dirty} loading={save.isPending} onClick={() => save.mutate(changes)}>
-            Save
-          </Button>
-        ) : undefined
-      }
+      secondary={actions ? <UploadButton onUploaded={(d) => open(d.id)} /> : undefined}
+      primary={actions ? <NewMenu loading={create.isPending} onCreate={newItem} /> : undefined}
     />
   );
 
-  if (meLoading) {
+  function header(key: SortKey, label: string) {
+    const active = sort.key === key;
+    const Arrow = sort.desc ? ArrowDown : ArrowUp;
     return (
-      <>
-        {topBar}
-        <div className={styles.main}>
-          <StateBlock state="loading" title="Loading" />
-        </div>
-      </>
+      <Th aria-sort={active ? (sort.desc ? "descending" : "ascending") : undefined}>
+        <button type="button" className={styles.sort} onClick={() => sortBy(key)}>
+          {label}
+          {active && <Arrow size={14} strokeWidth={1.75} aria-hidden="true" />}
+        </button>
+      </Th>
     );
   }
+
+  let body;
   if (list.isError) {
-    return (
-      <>
-        {topBar}
-        <div className={styles.main}>
-          <StateBlock state="error" title="Could not load documents" body={list.error instanceof ApiError ? list.error.detail : undefined} onRetry={() => list.refetch()} />
-        </div>
-      </>
+    body = <StateBlock state="error" title="Could not load the knowledge base" body={list.error instanceof ApiError ? list.error.detail : undefined} onRetry={() => list.refetch()} />;
+  } else if (!docs || meLoading || legacy) {
+    body = (
+      <div className={styles.skeletonRows} aria-label="Loading the knowledge base">
+        {Array.from({ length: 8 }, (_, i) => (
+          <span key={i} className={styles.skeleton} aria-hidden="true" />
+        ))}
+      </div>
     );
-  }
-  if (empty) {
-    return (
+  } else if (empty) {
+    body = (
+      <StateBlock
+        state="empty"
+        title="No knowledge yet"
+        body="Add documents and FAQs your agents can quote on calls, such as prices, plans, policies and the questions callers ask."
+        action={
+          editable ? (
+            <div className={styles.emptyActions}>
+              <NewMenu loading={create.isPending} onCreate={newItem} />
+              <UploadButton onUploaded={(d) => open(d.id)} />
+            </div>
+          ) : undefined
+        }
+      />
+    );
+  } else {
+    body = (
       <>
-        {topBar}
-        <div className={styles.main}>
-          <StateBlock
-            state="empty"
-            title="No documents yet"
-            body="Write down what the agent may quote, such as prices, plans and policies."
-            action={
-              editable ? (
-                <div style={{ display: "flex", gap: 8, justifyContent: "center" }}>
-                  <Button variant="primary" loading={create.isPending} onClick={newDocument}>
-                    New document
-                  </Button>
-                  <UploadButton onUploaded={(d) => open(d.id)} />
-                </div>
-              ) : undefined
-            }
-          />
+        <div className={styles.toolbar}>
+          <label className={styles.search}>
+            <Search size={16} strokeWidth={1.75} aria-hidden="true" />
+            <input type="search" placeholder="Search by title" aria-label="Search by title" value={q} onChange={(e) => filter(setQ)(e.target.value)} />
+          </label>
+          <Segmented label="Type" options={TYPES} value={type} onChange={filter(setType)} />
+          <select className={styles.select} aria-label="Used by" value={use} onChange={(e) => filter(setUse)(e.target.value as UseFilter)}>
+            <option value="all">Any agent use</option>
+            <option value="used">In use</option>
+            <option value="unused">Not used</option>
+          </select>
+          <span className={styles.count}>{plural(rows.length, "item")}</span>
         </div>
+        {rows.length === 0 ? (
+          <StateBlock state="empty" title="Nothing matches" body="Try another search or filter." />
+        ) : (
+          <Table aria-label="Knowledge" rowHeight={48}>
+            <thead>
+              <tr>
+                {header("title", "Title")}
+                <Th>Type</Th>
+                {header("used_by", "Used by")}
+                <Th>Size</Th>
+                {header("updated_at", "Last edited")}
+                <Th>
+                  <span className={styles.srOnly}>Actions</span>
+                </Th>
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map((d) => (
+                <tr key={d.id} className={styles.clickRow} onClick={(e) => !(e.target as HTMLElement).closest("button, a") && open(d.id)}>
+                  <Td className={styles.titleCell}>
+                    <Link href={`/knowledge/${d.id}`} className={styles.titleLink}>
+                      {d.title}
+                    </Link>
+                  </Td>
+                  <Td>{d.kind === "faq" ? <Chip tone="amber">FAQ</Chip> : <Chip tone="muted">Document</Chip>}</Td>
+                  <Td className={styles.agentsCell}>
+                    {d.agents.length === 0 ? (
+                      <span className={styles.muted}>Not used</span>
+                    ) : (
+                      <span className={styles.agents} title={d.agents.map((a) => a.name).join(", ")}>
+                        <span className={styles.agentNames}>{d.agents[0].name}</span>
+                        {d.agents.length > 1 && <span className={styles.muted}>+{d.agents.length - 1}</span>}
+                      </span>
+                    )}
+                  </Td>
+                  <Td className={`${styles.muted} ${styles.nowrap}`}>{sizeOf(d)}</Td>
+                  <Td className={styles.nowrap}>
+                    <span>{timeAgo(d.updated_at, new Date(), timeZone)}</span>
+                    {d.edited_by && <span className={styles.who}> · {d.edited_by}</span>}
+                  </Td>
+                  <Td className={styles.menuCell}>
+                    <Menu label={`More actions for ${d.title}`} items={menu(d)} />
+                  </Td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+        )}
+        {rows.length > PAGE_SIZE && (
+          <nav className={styles.pager} aria-label="Pages">
+            <span>
+              {at * PAGE_SIZE + 1}–{Math.min(rows.length, (at + 1) * PAGE_SIZE)} of {rows.length}
+            </span>
+            <Button size="sm" aria-label="Previous page" disabled={at === 0} onClick={() => setPage(at - 1)}>
+              <ChevronLeft size={16} strokeWidth={1.75} aria-hidden="true" />
+            </Button>
+            <Button size="sm" aria-label="Next page" disabled={at >= pages - 1} onClick={() => setPage(at + 1)}>
+              <ChevronRight size={16} strokeWidth={1.75} aria-hidden="true" />
+            </Button>
+          </nav>
+        )}
       </>
     );
   }
@@ -201,87 +251,10 @@ function Knowledge() {
   return (
     <>
       {topBar}
-      <div className={styles.layout}>
-        {docs ? (
-          <DocList docs={docs} selectedId={docId} canEdit={editable} creating={create.isPending} onSelect={switchTo} onNew={newDocument} />
-        ) : (
-          <div className={styles.list} aria-label="Loading documents">
-            {[0, 1, 2].map((i) => (
-              <span key={i} className={styles.skeleton} aria-hidden="true" />
-            ))}
-          </div>
-        )}
-        <div className={styles.main}>
-          {doc.isError ? (
-            <StateBlock state="error" title="Could not load this document" body={doc.error instanceof ApiError ? doc.error.detail : undefined} onRetry={() => doc.refetch()} />
-          ) : !current ? (
-            <StateBlock state="loading" title="Loading document" />
-          ) : (
-            <DocEditor
-              key={current.doc.id}
-              title={current.draft.title}
-              body={current.draft.body}
-              mode={mode}
-              readOnly={!editable}
-              newest={revisions.data?.[0]}
-              timeZone={timeZone}
-              onTitle={(title) => setDraft((d) => (d ? { ...d, title } : d))}
-              onBody={(body) => setDraft((d) => (d ? { ...d, body } : d))}
-              onMode={setMode}
-              onHistory={() => setHistory(true)}
-              onDelete={editable ? () => setDeleting(true) : undefined}
-              onLoadTheirs={newerSaved ? loadTheirs : undefined}
-            />
-          )}
-        </div>
-      </div>
-      {current && (
-        <VersionHistory
-          docId={current.doc.id}
-          open={history}
-          onClose={() => setHistory(false)}
-          timeZone={timeZone}
-          canEdit={editable}
-          onRestore={restore}
-        />
-      )}
-      {current && (
-        <Dialog
-          open={deleting}
-          onClose={() => setDeleting(false)}
-          title={`Delete ${current.draft.title.trim() || "this document"}?`}
-          footer={
-            <>
-              <Button onClick={() => setDeleting(false)}>Keep it</Button>
-              <Button variant="danger" loading={remove.isPending} onClick={() => deleteOpen(current.doc.id)}>
-                Delete document
-              </Button>
-            </>
-          }
-        >
-          <p className={styles.dialogText}>
-            {current.doc.used_by > 0
-              ? `${usedBy(current.doc.used_by)}. Agents stop quoting it once they are published again; until then callers still hear it.`
-              : "No agent uses it."}
-            {dirty ? " Your unsaved edits are lost too." : ""}
-          </p>
-        </Dialog>
-      )}
-      <Dialog
-        open={pending !== null}
-        onClose={stay}
-        title={`Discard unsaved changes to ${current?.draft.title.trim() || "this document"}?`}
-        footer={
-          <>
-            <Button onClick={stay}>Keep editing</Button>
-            <Button variant="danger" onClick={leave}>
-              Discard
-            </Button>
-          </>
-        }
-      >
-        <p className={styles.dialogText}>Your edits have not been saved. Agents keep quoting the saved text until you save.</p>
-      </Dialog>
+      <div className={styles.page}>{body}</div>
+      {renaming && <RenameDocDialog doc={renaming} onClose={() => setRenaming(null)} />}
+      {linking && <LinkAgentsDialog doc={linking} onClose={() => setLinking(null)} />}
+      {deleting && <DeleteDocDialog doc={deleting} onClose={() => setDeleting(null)} />}
     </>
   );
 }

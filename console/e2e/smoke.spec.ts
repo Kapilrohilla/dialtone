@@ -120,13 +120,16 @@ test("3. test call says the simulator isn't running", async ({ page }) => {
   noCrash();
 });
 
-test("4. knowledge: saving a document adds a version", async ({ page }) => {
+test("4. knowledge: the list opens a document, saving adds a version", async ({ page }) => {
   const noCrash = watchErrors(page);
   await signIn(page);
   await page.goto("/knowledge");
-  await expect(page.getByRole("textbox", { name: "Document title" })).toHaveValue("Rental policies and pricing");
+  const table = page.getByRole("table", { name: "Knowledge" });
+  await expect(table.getByRole("link", { name: "Rental policies and pricing" })).toBeVisible();
   await shot(page, LIGHT, "06-knowledge");
 
+  await table.getByRole("link", { name: "Rental policies and pricing" }).click();
+  await expect(page.getByRole("textbox", { name: "Document title" })).toHaveValue("Rental policies and pricing");
   await page.getByRole("radio", { name: "Markdown" }).click();
   const md = page.getByRole("textbox", { name: "Document Markdown" });
   await md.fill(`${await md.inputValue()}\nOffice hours are 10:00 to 18:00, Monday to Saturday.\n`);
@@ -139,16 +142,20 @@ test("4. knowledge: saving a document adds a version", async ({ page }) => {
   await page.keyboard.press("Escape");
   await expect(history).toBeHidden();
 
-  // A new, unused document can be deleted; the remaining one opens.
-  await page.getByRole("button", { name: "New document" }).click();
-  await expect(page.getByRole("textbox", { name: "Document title" })).toHaveValue("Untitled document");
-  await page.getByRole("button", { name: "Delete", exact: true }).click();
-  const confirm = page.getByRole("dialog", { name: "Delete Untitled document?" });
+  // A new FAQ opens on its own page; deleting it goes back to the list.
+  await page.goto("/knowledge");
+  await page.getByRole("button", { name: "New", exact: true }).click();
+  await page.getByRole("menuitem", { name: /^FAQ/ }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "FAQ" })).toBeVisible();
+  await expect(page.getByText("No questions yet")).toBeVisible();
+  await page.getByRole("button", { name: "More actions for FAQ" }).click();
+  await page.getByRole("menuitem", { name: "Delete FAQ" }).click();
+  const confirm = page.getByRole("dialog", { name: "Delete FAQ?" });
   await expect(confirm.getByText("No agent uses it.")).toBeVisible();
-  await confirm.getByRole("button", { name: "Delete document" }).click();
+  await confirm.getByRole("button", { name: "Delete FAQ" }).click();
   await expect(page.getByRole("status").getByText("Deleted.")).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "Document title" })).toHaveValue("Rental policies and pricing");
-  await expect(page.getByRole("navigation", { name: "Documents" }).getByText("Untitled document")).toHaveCount(0);
+  await expect(page).toHaveURL(/\/knowledge$/);
+  await expect(table.getByRole("link", { name: "FAQ", exact: true })).toHaveCount(0);
   noCrash();
 });
 

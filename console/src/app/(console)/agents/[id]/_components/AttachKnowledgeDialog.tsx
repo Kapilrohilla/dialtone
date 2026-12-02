@@ -54,7 +54,7 @@ function AttachForm({ selected, onClose, onSave }: Omit<AttachKnowledgeDialogPro
       ) : !docs ? (
         <StateBlock state="loading" title="Loading documents" />
       ) : docs.length === 0 ? (
-        <StateBlock state="empty" title="No knowledge documents yet." action={<Link href="/knowledge" className={styles.link}>Open knowledge base</Link>} />
+        <StateBlock state="empty" title="No documents or FAQs yet." action={<Link href="/knowledge" className={styles.link}>Open knowledge base</Link>} />
       ) : (
         <ul className={styles.checkList}>
           {docs.map((d) => (
@@ -62,6 +62,7 @@ function AttachForm({ selected, onClose, onSave }: Omit<AttachKnowledgeDialogPro
               <label className={styles.check}>
                 <input type="checkbox" checked={checked.has(d.id)} onChange={() => toggle(d.id)} />
                 {d.title}
+                {d.kind === "faq" && <span className={styles.panelNote}>FAQ</span>}
               </label>
             </li>
           ))}

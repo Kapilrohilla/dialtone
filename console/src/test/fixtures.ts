@@ -160,10 +160,14 @@ export const agentListItem: AgentListItem = {
 
 export const knowledgeDoc: KnowledgeDoc = {
   id: 7,
+  kind: "doc",
   title: "Pricing and plans, Pune",
   updated_at: "2026-11-03T12:00:00Z",
   current_revision: 2,
   used_by: 1,
+  agents: [{ id: 3, name: "Driver lead qualifier" }],
+  size: 11,
+  edited_by: "Kapil Rohilla",
   body_md: "# Plans\n\nThe weekly plan is for drivers who own no vehicle.",
 };
 
@@ -542,8 +546,23 @@ export const agentVersions: AgentVersion[] = [
 
 // ---- FAQ and caller questions (KAP-48) ----
 
+/** A FAQ as the knowledge list and GET /api/knowledge/40 return it; its questions are `faq`. */
+export const faqDoc: KnowledgeDoc = {
+  id: 40,
+  kind: "faq",
+  title: "Billing FAQ",
+  updated_at: "2026-11-30T10:00:00Z",
+  current_revision: 3,
+  used_by: 1,
+  agents: [{ id: 3, name: "Driver lead qualifier" }],
+  size: 2,
+  edited_by: "Priya Sharma",
+  body_md: "### Pricing and payment",
+};
+
 export const faq: Faq = {
   document_id: 40,
+  title: "Billing FAQ",
   revision: 3,
   has_published_agent: true,
   unpublished: 1,

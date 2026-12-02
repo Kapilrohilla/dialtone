@@ -1,6 +1,6 @@
 import { BUILTIN_EXPRESSIONS, BUILTIN_HINTS } from "@/lib/tokens";
 import { http, HttpResponse } from "msw";
-import { agent, agentListItem, callDetail, callPage, dashboard, dispositionList, dispositionListRow, faq, instance, knowledgeDoc, liveCall, me, phoneNumbers, presets, questionAsk, questionDetail, questionList, questionSettings, voices, webhookDeliveryDetail, webhookDeliveryPage, webhookEndpoints, workflow } from "@/test/fixtures";
+import { agent, agentListItem, callDetail, callPage, dashboard, dispositionList, dispositionListRow, faq, faqDoc, instance, knowledgeDoc, liveCall, me, phoneNumbers, presets, questionAsk, questionDetail, questionList, questionSettings, voices, webhookDeliveryDetail, webhookDeliveryPage, webhookEndpoints, workflow } from "@/test/fixtures";
 
 // Default happy-path responses. Tests override with server.use(...).
 export const handlers = [
@@ -19,8 +19,8 @@ export const handlers = [
   http.get("*/api/agents/:id/audit-fixes", () => new HttpResponse(null, { status: 204 })),
   http.get("*/api/agents/:id/versions", () => HttpResponse.json([])),
   http.get("*/api/knowledge", () => HttpResponse.json([knowledgeDoc])),
-  http.get("*/api/knowledge/faq", () => HttpResponse.json(faq)),
-  http.get("*/api/knowledge/:id", () => HttpResponse.json(knowledgeDoc)),
+  http.get("*/api/knowledge/:id/faq", () => HttpResponse.json(faq)),
+  http.get("*/api/knowledge/:id", ({ params }) => HttpResponse.json(Number(params.id) === faqDoc.id ? faqDoc : knowledgeDoc)),
   http.get("*/api/questions", () => HttpResponse.json(questionList)),
   http.get("*/api/questions/summary", () => HttpResponse.json({ needs_review: 2, show_count: true })),
   http.get("*/api/questions/agents", () => HttpResponse.json([{ id: 3, name: "Northwind front desk" }])),

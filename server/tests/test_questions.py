@@ -87,30 +87,48 @@ def scan(call):
 
 # --- FAQ --------------------------------------------------------------------------------------------
 
+def _faq(c, title=None):
+    return c.post("/api/knowledge", {"kind": "faq", **({"title": title} if title else {})}, format="json").json()["id"]
+
+
 def test_faq_crud_writes_revisions(workspace, member):
     c = member("editor")
-    r = c.get("/api/knowledge/faq")
+    pk = _faq(c)
+    r = c.get(f"/api/knowledge/{pk}/faq")
     assert r.status_code == 200 and r.json()["entries"] == [] and r.json()["revision"] == 0
-    r = c.post("/api/knowledge/faq", {"question": "Can I pay in cash?", "answer": "Yes, at the counter.",
-                                     "category": "Payment", "alternates": ["Cash chalega?", "can i pay in cash?"]},
+    assert r.json()["title"] == "FAQ"
+    r = c.post(f"/api/knowledge/{pk}/faq", {"question": "Can I pay in cash?", "answer": "Yes, at the counter.",
+                                           "category": "Payment", "alternates": ["Cash chalega?", "can i pay in cash?"]},
                format="json")
     assert r.status_code == 201, r.json()
     entry = r.json()
     assert entry["alternates"] == ["Cash chalega?"] and entry["published"] is False
-    doc = KnowledgeDocument.objects.get(workspace=workspace, kind="faq")
+    doc = KnowledgeDocument.objects.get(pk=pk)
     assert "**Q: Can I pay in cash?**" in doc.current.body_md and doc.current.number == 1
     r = c.patch(f"/api/knowledge/faq/{entry['id']}", {"answer": "Yes, cash or UPI."}, format="json")
     assert r.status_code == 200 and doc.current.number == 2 and "UPI" in doc.current.body_md
-    assert c.post("/api/knowledge/faq", {"question": "", "answer": "x"}, format="json").status_code == 400
+    assert c.post(f"/api/knowledge/{pk}/faq", {"question": "", "answer": "x"}, format="json").status_code == 400
     assert c.delete(f"/api/knowledge/faq/{entry['id']}").status_code == 204
     assert doc.current.body_md == "" and not FaqEntry.objects.exists()
-    # The FAQ is not a regular document: not in the list, not editable or deletable there.
-    assert all(d["id"] != doc.id for d in c.get("/api/knowledge").json())
-    assert c.delete(f"/api/knowledge/{doc.id}").status_code == 404
+
+
+def test_faqs_keep_their_own_entries(workspace, member):
+    c = member("editor")
+    billing, delivery = _faq(c, "Billing FAQ"), _faq(c, "Delivery FAQ")
+    c.post(f"/api/knowledge/{billing}/faq", {"question": "Refund?", "answer": "In 5 days."}, format="json")
+    c.post(f"/api/knowledge/{delivery}/faq", {"question": "When?", "answer": "Tomorrow."}, format="json")
+    assert [e["question"] for e in c.get(f"/api/knowledge/{billing}/faq").json()["entries"]] == ["Refund?"]
+    assert [e["question"] for e in c.get(f"/api/knowledge/{delivery}/faq").json()["entries"]] == ["When?"]
+    assert "When?" not in KnowledgeDocument.objects.get(pk=billing).current.body_md
+    # A deleted FAQ's entries can't be edited any more.
+    entry = FaqEntry.objects.get(question="When?")
+    c.delete(f"/api/knowledge/{delivery}")
+    assert c.patch(f"/api/knowledge/faq/{entry.id}", {"answer": "x"}, format="json").status_code == 404
 
 
 def test_viewer_cannot_edit_faq(workspace, member):
-    assert member("viewer").post("/api/knowledge/faq", {"question": "q", "answer": "a"},
+    pk = _faq(member("editor"))
+    assert member("viewer").post(f"/api/knowledge/{pk}/faq", {"question": "q", "answer": "a"},
                                  format="json").status_code == 403
 
 
@@ -118,30 +136,35 @@ def test_faq_csv_import(workspace, member):
     from django.core.files.uploadedfile import SimpleUploadedFile
 
     c = member("editor")
+    pk = _faq(c)
     f = SimpleUploadedFile("faq.csv", b"question,answer,category,alternates\nQ1?,A1,Cat,a|b\nQ2?,A2,,\n")
-    r = c.post("/api/knowledge/faq/import", {"file": f}, format="multipart")
+    r = c.post(f"/api/knowledge/{pk}/faq/import", {"file": f}, format="multipart")
     assert r.status_code == 201 and r.json()["added"] == 2
     assert FaqEntry.objects.get(question="Q1?").alternates == ["a", "b"]
     bad = SimpleUploadedFile("faq.csv", b"question,answer\nQ3?,\n")
-    assert c.post("/api/knowledge/faq/import", {"file": bad}, format="multipart").status_code == 400
+    assert c.post(f"/api/knowledge/{pk}/faq/import", {"file": bad}, format="multipart").status_code == 400
     assert FaqEntry.objects.count() == 2
 
 
-def test_publish_always_includes_the_faq(workspace, member):
+def test_publish_includes_only_linked_faqs(workspace, member):
     user = make_user()
     agent = make_agent(workspace)
-    v1 = publish(agent, user)
-    assert v1.snapshot["knowledge"] == []  # no FAQ entries yet: nothing added
     c = member("editor")
-    entry = c.post("/api/knowledge/faq", {"question": "Cash?", "answer": "Yes."}, format="json").json()
+    linked, other = _faq(c, "Billing FAQ"), _faq(c, "Delivery FAQ")
+    c.post(f"/api/knowledge/{other}/faq", {"question": "When?", "answer": "Tomorrow."}, format="json")
+    publish(agent, user)
+    body = c.get(f"/api/knowledge/{linked}/faq").json()
+    assert not body["has_published_agent"]  # the published agent doesn't use it
+    c.put(f"/api/knowledge/{linked}/agents", {"agents": [agent.id]}, format="json")
+    entry = c.post(f"/api/knowledge/{linked}/faq", {"question": "Cash?", "answer": "Yes."}, format="json").json()
     agent.refresh_from_db()
     assert is_outdated(agent)
-    body = c.get("/api/knowledge/faq").json()
+    body = c.get(f"/api/knowledge/{linked}/faq").json()
     assert body["unpublished"] == 1 and body["has_published_agent"]
     v2 = publish(agent, user)
-    faq = [k for k in v2.snapshot["knowledge"] if k["title"] == "FAQ"]
-    assert len(faq) == 1 and "Cash?" in faq[0]["body_md"]
-    body = c.get("/api/knowledge/faq").json()
+    assert [k["title"] for k in v2.snapshot["knowledge"]] == ["Billing FAQ"]
+    assert "Cash?" in v2.snapshot["knowledge"][0]["body_md"]
+    body = c.get(f"/api/knowledge/{linked}/faq").json()
     assert body["unpublished"] == 0 and body["entries"][0]["published"] and entry["id"]
 
 
@@ -277,10 +300,30 @@ def test_resolve_to_faq_and_publish(workspace, gemini, member):
     assert body["status"] == "answered" and body["published_version"]["number"] == 2 and not body["publish_errors"]
     entry = FaqEntry.objects.get()
     assert entry.source_group_id == g.id and entry.category == "Payment"
+    # The workspace had no FAQ: the first one is made and every agent quotes it.
+    assert entry.document.title == "FAQ" and agent.knowledge.filter(pk=entry.document_id).exists()
     assert entry.alternates == ["Can I pay the security deposit in cash at pickup?"]
     g.refresh_from_db()
     assert g.resolved_in_version.number == 2
     assert c.get("/api/questions?status=answered").json()["results"][0]["id"] == g.id
+
+
+def test_resolve_picks_one_of_several_faqs(workspace, gemini, member):
+    g = three_callers(workspace)
+    agent = make_agent(workspace, name="Front desk")
+    publish(agent, make_user())
+    c = member("editor")
+    billing, delivery = _faq(c, "Billing FAQ"), _faq(c, "Delivery FAQ")
+    url = f"/api/questions/{g.id}/resolve"
+    r = c.post(url, {"destination": "faq", "answer": "Yes."}, format="json")
+    assert r.status_code == 400 and r.json()["detail"] == "Pick a FAQ."
+    r = c.post(url, {"destination": "faq", "answer": "Yes.", "target": {"faq_id": billing}, "publish": True},
+               format="json")
+    assert r.status_code == 200, r.json()
+    assert FaqEntry.objects.get().document_id == billing
+    assert r.json()["resolution"]["target"]["faq_id"] == billing
+    assert "does not use the FAQ" in r.json()["publish_errors"][0] and not r.json()["published_version"]
+    assert delivery
 
 
 def test_answered_group_reopens_when_asked_on_the_new_version(workspace, gemini, member):

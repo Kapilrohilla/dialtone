@@ -2,15 +2,21 @@ import userEvent from "@testing-library/user-event";
 import { screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
-import { agentListItem, faq } from "@/test/fixtures";
+import { agentListItem, faq, faqDoc } from "@/test/fixtures";
+import { setParams } from "@/test/navigation";
 import { renderWithProviders } from "@/test/render";
 import { server } from "@/test/server";
-import FaqPage from "./page";
+import KnowledgeItemPage from "./page";
 
-describe("FAQ", () => {
+function show() {
+  setParams({ id: String(faqDoc.id) });
+  return renderWithProviders(<KnowledgeItemPage />, { route: `/knowledge/${faqDoc.id}` });
+}
+
+describe("FAQ page", () => {
   it("groups entries by category with their source and publish state", async () => {
     server.use(http.get("*/api/agents", () => HttpResponse.json([{ ...agentListItem, status: "published" }])));
-    renderWithProviders(<FaqPage />, { route: "/knowledge/faq" });
+    show();
     const pricing = await screen.findByRole("region", { name: "Pricing and payment" });
     expect(within(pricing).getByText("Can I pay the security deposit in cash?")).toBeInTheDocument();
     expect(within(pricing).getByText("From caller questions, 11 callers")).toBeInTheDocument();
@@ -19,11 +25,31 @@ describe("FAQ", () => {
     expect(within(general).getByText("Added by Priya Sharma")).toBeInTheDocument();
     expect(screen.getByText("1 unpublished")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: `Publish ${agentListItem.name}` })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Billing FAQ" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Driver lead qualifier" })).toBeInTheDocument();
+    expect(screen.getByText(/1 question here answered what callers kept asking/)).toBeInTheDocument();
+  });
+
+  it("filters by category", async () => {
+    const user = userEvent.setup();
+    show();
+    await screen.findByText("Is fuel included in the rental price?");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Category" }), "General");
+    expect(screen.queryByText("Can I pay the security deposit in cash?")).not.toBeInTheDocument();
+    expect(screen.getByText("Is fuel included in the rental price?")).toBeInTheDocument();
+  });
+
+  it("says when no agent quotes it", async () => {
+    server.use(http.get("*/api/knowledge/:id/faq", () => HttpResponse.json({ ...faq, has_published_agent: false })));
+    server.use(http.get("*/api/knowledge/:id", () => HttpResponse.json({ ...faqDoc, agents: [], used_by: 0 })));
+    show();
+    expect(await screen.findByText(/No agent uses this FAQ yet, so callers don't hear it/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Publish/ })).not.toBeInTheDocument();
   });
 
   it("filters by search", async () => {
     const user = userEvent.setup();
-    renderWithProviders(<FaqPage />, { route: "/knowledge/faq" });
+    show();
     await screen.findByText("Is fuel included in the rental price?");
     await user.type(screen.getByRole("searchbox", { name: "Search FAQ" }), "fuel");
     expect(screen.queryByText("Can I pay the security deposit in cash?")).not.toBeInTheDocument();
@@ -33,13 +59,13 @@ describe("FAQ", () => {
   it("adds a question", async () => {
     let body: unknown;
     server.use(
-      http.post("*/api/knowledge/faq", async ({ request }) => {
+      http.post("*/api/knowledge/40/faq", async ({ request }) => {
         body = await request.json();
         return HttpResponse.json(faq.entries[1], { status: 201 });
       }),
     );
     const user = userEvent.setup();
-    renderWithProviders(<FaqPage />, { route: "/knowledge/faq" });
+    show();
     await user.click(await screen.findByRole("button", { name: "Add question" }));
     await user.type(screen.getByRole("textbox", { name: "Question" }), "Do you deliver?");
     await user.type(screen.getByRole("textbox", { name: "Answer" }), "Yes, in Pune.");
@@ -62,7 +88,7 @@ describe("FAQ", () => {
       }),
     );
     const user = userEvent.setup();
-    renderWithProviders(<FaqPage />, { route: "/knowledge/faq" });
+    show();
     await user.click(await screen.findByRole("button", { name: "Edit Is fuel included in the rental price?" }));
     const answer = screen.getByRole("textbox", { name: "Answer" });
     await user.clear(answer);
@@ -76,12 +102,12 @@ describe("FAQ", () => {
   });
 
   it("shows empty and error states", async () => {
-    server.use(http.get("*/api/knowledge/faq", () => HttpResponse.json({ ...faq, entries: [], unpublished: 0 })));
-    const first = renderWithProviders(<FaqPage />, { route: "/knowledge/faq" });
+    server.use(http.get("*/api/knowledge/:id/faq", () => HttpResponse.json({ ...faq, entries: [], unpublished: 0 })));
+    const first = show();
     expect(await screen.findByText("No questions yet")).toBeInTheDocument();
     first.unmount();
-    server.use(http.get("*/api/knowledge/faq", () => HttpResponse.json({ detail: "Boom." }, { status: 500 })));
-    renderWithProviders(<FaqPage />, { route: "/knowledge/faq" });
+    server.use(http.get("*/api/knowledge/:id/faq", () => HttpResponse.json({ detail: "Boom." }, { status: 500 })));
+    show();
     expect(await screen.findByText("Could not load the FAQ")).toBeInTheDocument();
   });
 });

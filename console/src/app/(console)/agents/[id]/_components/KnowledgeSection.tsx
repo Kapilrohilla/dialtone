@@ -11,7 +11,7 @@ export function KnowledgeSection({ agent, readOnly, save }: PanelSectionProps) {
   const { data: docs } = useKnowledgeList();
   const [ids, setIds] = useState(agent.knowledge);
   const [attaching, setAttaching] = useState(false);
-  const titleOf = (id: number) => docs?.find((d) => d.id === id)?.title;
+  const docOf = (id: number) => docs?.find((d) => d.id === id);
 
   function commit(next: number[]) {
     setIds(next);
@@ -30,16 +30,20 @@ export function KnowledgeSection({ agent, readOnly, save }: PanelSectionProps) {
         )}
       </div>
       {ids.length === 0 ? (
-        <p className={styles.panelNote}>No documents linked.</p>
+        <p className={styles.panelNote}>No documents or FAQs linked.</p>
       ) : !docs ? (
         <p className={styles.panelNote}>Loading documents…</p>
       ) : (
         <ul aria-label="Linked documents" className={styles.docList}>
           {ids.map((id) => {
-            const title = titleOf(id) ?? "A document you can't see";
+            const doc = docOf(id);
+            const title = doc?.title ?? "A document you can't see";
             return (
               <li key={id} className={styles.docRow}>
-                <span className={styles.docTitle}>{title}</span>
+                <span className={styles.docTitle}>
+                  {title}
+                  {doc?.kind === "faq" && <span className={styles.panelNote}> · FAQ</span>}
+                </span>
                 {!readOnly && (
                   <button type="button" className={styles.iconButton} aria-label={`Remove ${title}`} onClick={() => commit(ids.filter((x) => x !== id))}>
                     <X size={16} strokeWidth={1.75} aria-hidden="true" />
@@ -50,7 +54,7 @@ export function KnowledgeSection({ agent, readOnly, save }: PanelSectionProps) {
           })}
         </ul>
       )}
-      <p className={styles.panelNote}>The agent only quotes what is written in these documents.</p>
+      <p className={styles.panelNote}>The agent only quotes what is written in these documents and FAQs.</p>
       <AttachKnowledgeDialog
         open={attaching}
         selected={ids}

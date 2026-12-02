@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { LucideIcon } from "lucide-react";
 import { Chip } from "@/components/ui";
-import { useKnowledgeList, useLiveCalls, useLogoUrl, useLogout, useMe, useProjectName, useQuestionSummary } from "@/lib/queries";
+import { useLiveCalls, useLogoUrl, useLogout, useMe, useProjectName, useQuestionSummary } from "@/lib/queries";
 import { ThemeToggle } from "./ThemeToggle";
 import styles from "./Sidebar.module.css";
 
@@ -47,7 +47,6 @@ export function Sidebar() {
   const liveCount = live.isError ? 0 : (live.data?.length ?? 0);
   const questions = useQuestionSummary();
   const questionCount = questions.data?.show_count ? questions.data.needs_review : 0;
-  const inKnowledge = isActive(pathname, "/knowledge");
 
   return (
     <aside className={styles.sidebar}>
@@ -80,7 +79,7 @@ export function Sidebar() {
               )}
             </Link>
           );
-        }).flatMap((link, i) => (NAV[i].href === "/knowledge" && inKnowledge ? [link, <KnowledgeLinks key="knowledge-sub" pathname={pathname} />] : [link]))}
+        })}
       </nav>
       <div className={styles.footer}>
         <a href={DOCS_URL} target="_blank" rel="noopener noreferrer" className={styles.item}>
@@ -98,30 +97,5 @@ export function Sidebar() {
         </button>
       </div>
     </aside>
-  );
-}
-
-const SHOWN_DOCS = 3;
-
-/** Under Knowledge base while it is open: the FAQ first, then the documents people wrote. */
-function KnowledgeLinks({ pathname }: { pathname: string }) {
-  const { data: docs } = useKnowledgeList();
-  const more = (docs?.length ?? 0) - SHOWN_DOCS;
-  return (
-    <div className={styles.sub} role="group" aria-label="Knowledge">
-      <Link href="/knowledge/faq" className={styles.subItem} aria-current={pathname === "/knowledge/faq" ? "page" : undefined}>
-        FAQ
-      </Link>
-      {docs?.slice(0, SHOWN_DOCS).map((d) => (
-        <Link key={d.id} href={`/knowledge?doc=${d.id}`} className={styles.subItem}>
-          {d.title}
-        </Link>
-      ))}
-      {more > 0 && (
-        <Link href="/knowledge" className={`${styles.subItem} ${styles.subMore}`}>
-          {more} more
-        </Link>
-      )}
-    </div>
   );
 }

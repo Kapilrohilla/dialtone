@@ -52,6 +52,26 @@ def _published_agent(ws):
     return Agent.objects.filter(workspace=ws, status=Agent.PUBLISHED).first()
 
 
+def _faq(ws, target) -> KnowledgeDocument:
+    """The FAQ named by target["faq_id"]. Without one: the workspace's only FAQ, or a new "FAQ" when it has none."""
+    faqs = KnowledgeDocument.objects.filter(workspace=ws, kind=KnowledgeDocument.FAQ, archived=False)
+    if target.get("faq_id") is not None:
+        doc = faqs.filter(pk=target.get("faq_id")).first() if isinstance(target.get("faq_id"), int) else None
+        if doc is None:
+            raise ResolveError("Pick a FAQ.")
+        return doc
+    found = list(faqs[:2])
+    if len(found) > 1:
+        raise ResolveError("Pick a FAQ.")
+    if found:
+        return found[0]
+    # The first FAQ: every agent quotes it, as the single workspace FAQ did before FAQs could be many.
+    doc = KnowledgeDocument.objects.create(workspace=ws, kind=KnowledgeDocument.FAQ, title=faq.default_title(ws))
+    for agent in Agent.objects.filter(workspace=ws).exclude(status=Agent.ARCHIVED):
+        agent.knowledge.add(doc)
+    return doc
+
+
 def _to_document(ws, target, question, answer, user) -> dict:
     doc = KnowledgeDocument.objects.filter(pk=target.get("document_id"), workspace=ws, kind=KnowledgeDocument.DOC,
                                            archived=False).first()
@@ -123,13 +143,14 @@ def resolve(group: QuestionGroup, user, data: dict) -> dict:
         if group.status == QuestionGroup.MERGED:
             raise ResolveError("This question was merged into another one.", status=409)
         if dest == QuestionGroup.FAQ:
+            doc = _faq(ws, target)
             alternates = [p["text"] for p in phrasings(group, MAX_PHRASINGS)]
             try:
-                entry = faq.create(ws, {"question": question, "answer": answer, "category": category,
-                                        "alternates": alternates}, user, source_group=group)
+                entry = faq.create(doc, {"question": question, "answer": answer, "category": category,
+                                         "alternates": alternates}, user, source_group=group)
             except faq.Invalid as e:
                 raise ResolveError(e.detail) from None
-            stored = {"faq_entry_id": entry.id}
+            stored = {"faq_entry_id": entry.id, "faq_id": doc.id, "name": doc.title}
         elif dest == QuestionGroup.DOCUMENT:
             stored = _to_document(ws, target, question, answer, user)
         elif dest == QuestionGroup.SCRIPT:
@@ -149,6 +170,9 @@ def resolve(group: QuestionGroup, user, data: dict) -> dict:
         agent = to_publish or _published_agent(ws)
         if agent is None:
             result["publish_errors"] = ["No agent is published yet, so nothing was published."]
+        elif dest == QuestionGroup.FAQ and not agent.knowledge.filter(pk=stored["faq_id"]).exists():
+            result["publish_errors"] = [f'{agent.name} does not use the FAQ "{stored["name"]}", so callers will not '
+                                        "hear this answer. Link the FAQ to the agent, then publish it."]
         else:
             try:
                 version = publish(agent, user)  # record_published sets resolved_in_version

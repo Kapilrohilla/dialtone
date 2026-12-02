@@ -18,22 +18,11 @@ describe("sidebar: caller questions and knowledge", () => {
     expect(screen.getByRole("link", { name: "Caller questions" })).toHaveTextContent(/^Caller questions$/);
   });
 
-  it("opens Knowledge base with the FAQ first, then the documents", async () => {
-    renderWithProviders(<Sidebar />, { route: "/knowledge/faq" });
-    const group = await screen.findByRole("group", { name: "Knowledge" });
-    const links = await waitFor(() => {
-      const found = group.querySelectorAll("a");
-      expect(found.length).toBe(2);
-      return found;
-    });
-    expect(links[0]).toHaveTextContent("FAQ");
-    expect(links[0]).toHaveAttribute("aria-current", "page");
-    expect(links[1]).toHaveAttribute("href", "/knowledge?doc=7");
-  });
-
-  it("keeps Knowledge base closed elsewhere", async () => {
-    renderWithProviders(<Sidebar />, { route: "/calls" });
-    await screen.findByRole("link", { name: "Knowledge base" });
+  it("links Knowledge base to its list, with no sub-links", async () => {
+    renderWithProviders(<Sidebar />, { route: "/knowledge/7" });
+    const link = await screen.findByRole("link", { name: "Knowledge base" });
+    expect(link).toHaveAttribute("href", "/knowledge");
+    expect(link).toHaveAttribute("aria-current", "page");
     expect(screen.queryByRole("group", { name: "Knowledge" })).not.toBeInTheDocument();
   });
 });

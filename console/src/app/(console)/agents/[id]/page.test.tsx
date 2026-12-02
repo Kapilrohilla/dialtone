@@ -325,25 +325,25 @@ describe("agent script editor", () => {
 
   it("attaches and removes knowledge", async () => {
     const docs: KnowledgeListItem[] = [
-      { id: 1, title: "Pricing and plans, Pune", updated_at: "2026-11-03T12:00:00Z", current_revision: 2, used_by: 1 },
-      { id: 2, title: "Documents needed", updated_at: "2026-11-03T12:00:00Z", current_revision: 1, used_by: 0 },
+      { id: 1, kind: "doc", title: "Pricing and plans, Pune", updated_at: "2026-11-03T12:00:00Z", current_revision: 2, used_by: 1, agents: [], size: 40, edited_by: null },
+      { id: 2, kind: "faq", title: "Documents needed", updated_at: "2026-11-03T12:00:00Z", current_revision: 1, used_by: 0, agents: [], size: 3, edited_by: null },
     ];
     server.use(http.get("*/api/knowledge", () => HttpResponse.json(docs)));
     const patches = serve({ ...baseAgent, knowledge: [] });
     const { user } = open();
-    expect(await screen.findByText("The agent only quotes what is written in these documents.")).toBeInTheDocument();
+    expect(await screen.findByText("The agent only quotes what is written in these documents and FAQs.")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Attach" }));
     const dialog = screen.getByRole("dialog", { name: "Attach knowledge" });
     await user.click(await within(dialog).findByRole("checkbox", { name: "Pricing and plans, Pune" }));
-    await user.click(within(dialog).getByRole("checkbox", { name: "Documents needed" }));
+    await user.click(within(dialog).getByRole("checkbox", { name: /Documents needed/ }));
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(patches).toEqual([{ knowledge: [1, 2] }]));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     const list = screen.getByRole("list", { name: "Linked documents" });
-    expect(within(list).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Pricing and plans, Pune", "Documents needed"]);
+    expect(within(list).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Pricing and plans, Pune", "Documents needed · FAQ"]);
     await user.click(screen.getByRole("button", { name: "Remove Pricing and plans, Pune" }));
     await waitFor(() => expect(patches.at(-1)).toEqual({ knowledge: [2] }));
-    expect(within(list).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Documents needed"]);
+    expect(within(list).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Documents needed · FAQ"]);
   });
 
   it("creates a custom expression and saves it on the agent", async () => {

@@ -93,12 +93,22 @@ export type TeamMember = {
 };
 
 // server/knowledge/serializers.py
+export type KnowledgeKind = "doc" | "faq";
+
 export type KnowledgeListItem = {
   id: number;
+  /** "faq" is edited as questions and answers; "doc" as text. */
+  kind: KnowledgeKind;
   title: string;
   updated_at: string;
   current_revision: number;
   used_by: number;
+  /** The agents (not archived) that quote it. */
+  agents: { id: number; name: string }[];
+  /** Words in the text; for a FAQ, its number of questions. */
+  size: number;
+  /** Who saved the current revision; null for an empty FAQ. */
+  edited_by: string | null;
 };
 
 export type KnowledgeDoc = KnowledgeListItem & { body_md: string };
@@ -633,7 +643,9 @@ export type FaqEntry = {
 
 export type Faq = {
   document_id: number;
+  title: string;
   revision: number;
+  /** The published agent quotes this FAQ, so publishing it brings callers the unpublished entries. */
   has_published_agent: boolean;
   unpublished: number;
   categories: string[];
@@ -726,7 +738,7 @@ export type ResolveBody = {
   answer: string;
   question?: string;
   category?: string;
-  target?: { document_id?: number; agent_id?: number; workflow_id?: number; step_id?: string };
+  target?: { document_id?: number; faq_id?: number; agent_id?: number; workflow_id?: number; step_id?: string };
   publish?: boolean;
   notify_again?: boolean;
 };

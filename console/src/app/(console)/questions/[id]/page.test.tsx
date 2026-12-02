@@ -2,7 +2,7 @@ import userEvent from "@testing-library/user-event";
 import { screen, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it } from "vitest";
-import { questionDetail } from "@/test/fixtures";
+import { faqDoc, knowledgeDoc, questionDetail } from "@/test/fixtures";
 import { setParams } from "@/test/navigation";
 import { renderWithProviders, router } from "@/test/render";
 import { server } from "@/test/server";
@@ -48,6 +48,26 @@ describe("question review", () => {
     await user.click(screen.getByRole("button", { name: "Save answer" }));
     await waitFor(() => expect(body).toMatchObject({ destination: "faq", answer: "Yes, cash or UPI.", category: "Pricing and payment", publish: true, notify_again: true }));
     await waitFor(() => expect(router.push).toHaveBeenCalledWith("/questions/12?status=needs_review"));
+  });
+
+  it("asks which FAQ when there are several", async () => {
+    let body: { target?: unknown } | undefined;
+    server.use(
+      http.get("*/api/knowledge", () =>
+        HttpResponse.json([faqDoc, { ...faqDoc, id: 41, title: "Delivery FAQ" }, knowledgeDoc]),
+      ),
+      http.post("*/api/questions/11/resolve", async ({ request }) => {
+        body = (await request.json()) as { target?: unknown };
+        return HttpResponse.json({ ...questionDetail, status: "answered", published_version: null, publish_errors: [] });
+      }),
+    );
+    const user = userEvent.setup();
+    open();
+    const pick = await screen.findByRole("combobox", { name: "FAQ" });
+    expect(screen.getByRole("button", { name: "Save answer" })).toBeDisabled();
+    await user.selectOptions(pick, "Delivery FAQ");
+    await user.click(screen.getByRole("button", { name: "Save answer" }));
+    await waitFor(() => expect(body?.target).toEqual({ faq_id: 41 }));
   });
 
   it("rejects with a reason", async () => {

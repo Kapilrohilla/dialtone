@@ -1,16 +1,22 @@
 ---
 title: Caller questions and the FAQ
-description: The workspace FAQ, how unanswered caller questions are found and grouped, and how to answer or reject them.
+description: FAQs, how unanswered caller questions are found and grouped, and how to answer or reject them.
 ---
 
-## The FAQ
+## FAQs
 
-Every workspace has one **FAQ** under **Knowledge base → FAQ**. Each entry has a question, an answer, an optional
-category and other ways callers ask it (in any language). **Import CSV** adds many at once: the first row names the
-columns `question`, `answer`, and optionally `category` and `alternates` (separated by `|`).
+A workspace can have any number of **FAQs**, listed with the documents under **Knowledge base** (filter the table by
+**FAQs**). Make one with **New → FAQ**. Each entry has a question, an answer, an optional category and other ways
+callers ask it (in any language). **Import CSV** adds many at once: the first row names the columns `question`,
+`answer`, and optionally `category` and `alternates` (separated by `|`).
 
-Every agent quotes the FAQ, without linking it, once the agent is published. An entry marked **Not published** is
-saved but callers don't hear it yet; **Publish** on the FAQ page publishes the live agent again.
+Like a document, a FAQ reaches only the agents linked to it: pick them with **Choose agents** on the FAQ's page, or
+attach the FAQ on the agent's page. An agent quotes it once the agent is published. An entry marked **Not published**
+is saved but callers don't hear it yet; **Publish** on the FAQ page publishes the live agent again when that agent
+uses the FAQ.
+
+Before several FAQs were possible, every agent quoted the workspace's single FAQ without linking it. Upgrading links
+that FAQ to every agent that isn't archived, so callers keep hearing it.
 
 ## How questions are found
 
@@ -35,7 +41,8 @@ default). Then it moves to **Needs review**, and the sidebar shows the count. Th
 its recording starting at the question and the question and reply highlighted, how callers phrased it, and a drafted
 answer to check.
 
-- **Save answer** adds it to the FAQ, a knowledge document, an agent's script (a "Caller questions" section) or a
+- **Save answer** adds it to a FAQ (pick which one when there are several; with none, the first FAQ is made and
+  linked to every agent), a knowledge document, an agent's script (a "Caller questions" section) or a
   workflow step. Tick **Publish after saving** to publish the live agent (or, for the script, that agent) right away.
 - With **Tell me if it's asked again** ticked, an answered question comes back to Needs review when callers keep
   asking it on the version that has the answer.

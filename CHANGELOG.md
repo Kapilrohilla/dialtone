@@ -9,6 +9,17 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Knowledge base table and several FAQs**: **Knowledge base** is now a table of documents and FAQs with their
+  type, the agents that use them, size and last edit; search, filter by type and use, sort and page it, and open
+  an item on its own page (`/knowledge/{id}`), with the agents that quote it and its details beside it. **New**
+  makes a document or a FAQ. A workspace can have any number of FAQs; like documents, each reaches only the agents
+  linked to it (**Choose agents** on its page, or attach it on the agent's page) instead of every agent. Upgrading
+  links the existing workspace FAQ to every agent that isn't archived. Answering a caller question into a FAQ asks
+  which one when there are several. The knowledge links under Knowledge base in the sidebar are gone. API:
+  `GET /api/knowledge` lists both kinds with `kind`, `agents`, `size` and `edited_by`; `POST /api/knowledge` takes
+  `kind: "faq"`; new `PUT /api/knowledge/{id}/agents`; a FAQ's entries moved from `/api/knowledge/faq` and
+  `/api/knowledge/faq/import` to `/api/knowledge/{id}/faq` and `/api/knowledge/{id}/faq/import`.
+
 - **Webhooks**: **Integrations → Webhooks** is live. Owners and admins register several endpoints, each with
   its own URL, description, events (`call.disposition`, `call.audit`), signing secret (reveal, copy, rotate) and
   an on/off switch, and can send a `webhook.test` event. A new `call.audit` event is sent whenever a call audit
