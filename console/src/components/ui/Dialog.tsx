@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from "react";
-import { focusables } from "./util";
+import { cx, focusables } from "./util";
 import styles from "./Dialog.module.css";
 
 export type DialogProps = {
@@ -9,13 +9,15 @@ export type DialogProps = {
   children: ReactNode;
   /** Buttons at the bottom right. A dialog may have its own amber primary. */
   footer?: ReactNode;
+  /** md (480px) suits a confirm or a short form; lg (640px) a form with long text. */
+  size?: "md" | "lg";
 };
 
 export function Dialog({ open, ...rest }: DialogProps) {
   return open ? <OpenDialog {...rest} /> : null;
 }
 
-function OpenDialog({ onClose, title, children, footer }: Omit<DialogProps, "open">) {
+function OpenDialog({ onClose, title, children, footer, size = "md" }: Omit<DialogProps, "open">) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
 
@@ -53,7 +55,7 @@ function OpenDialog({ onClose, title, children, footer }: Omit<DialogProps, "ope
   return (
     <dialog
       ref={ref}
-      className={styles.dialog}
+      className={cx(styles.dialog, size === "lg" && styles.lg)}
       aria-labelledby={titleId}
       onKeyDown={onKeyDown}
       onCancel={(e) => {

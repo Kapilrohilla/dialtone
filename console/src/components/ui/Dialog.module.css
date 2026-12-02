@@ -6,6 +6,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius);
 }
+.lg { width: min(640px, calc(100vw - 32px)); }
 .dialog::backdrop { background: rgb(20 18 15 / 0.45); }
 .title { margin-bottom: 12px; }
 .body { display: flex; flex-direction: column; gap: var(--row-gap); }

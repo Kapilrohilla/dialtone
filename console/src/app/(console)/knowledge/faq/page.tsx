@@ -225,15 +225,16 @@ function EntryDialog({ entry, categories, onClose }: { entry: FaqEntry | null; c
       open
       onClose={onClose}
       title={entry ? "Edit question" : "Add question"}
+      size="lg"
       footer={
         <>
           {entry &&
             (confirmDelete ? (
-              <Button variant="danger" loading={remove.isPending} onClick={() => remove.mutate(entry.id, { onSuccess: onClose })}>
+              <Button className={styles.footerStart} variant="danger" loading={remove.isPending} onClick={() => remove.mutate(entry.id, { onSuccess: onClose })}>
                 Delete for good
               </Button>
             ) : (
-              <Button variant="danger" onClick={() => setConfirmDelete(true)}>
+              <Button className={styles.footerStart} variant="danger" onClick={() => setConfirmDelete(true)}>
                 Delete
               </Button>
             ))}
@@ -245,15 +246,15 @@ function EntryDialog({ entry, categories, onClose }: { entry: FaqEntry | null; c
       }
     >
       <div className={styles.form}>
-        <Field label="Question" value={question} maxLength={300} onChange={(e) => setQuestion(e.target.value)} />
-        <Field label="Answer" control="textarea" rows={4} value={answer} maxLength={4000} onChange={(e) => setAnswer(e.target.value)} hint="What the agent may say. Agents quote it after they are published." />
-        <Field label="Category" value={category} maxLength={80} list="faq-categories" onChange={(e) => setCategory(e.target.value)} hint="For example Pricing and payment. Empty goes under General." />
+        <Field label="Question" value={question} maxLength={300} autoFocus onChange={(e) => setQuestion(e.target.value)} />
+        <Field label="Answer" control="textarea" rows={6} value={answer} maxLength={4000} onChange={(e) => setAnswer(e.target.value)} hint="What the agent says. Callers hear it after the next publish." />
+        <Field label="Category" value={category} maxLength={80} list="faq-categories" onChange={(e) => setCategory(e.target.value)} placeholder="General" hint="Groups the FAQ list. Leave empty for General." />
         <datalist id="faq-categories">
           {categories.map((c) => (
             <option key={c} value={c} />
           ))}
         </datalist>
-        <Field label="Other ways callers ask it" control="textarea" rows={3} value={alternates} onChange={(e) => setAlternates(e.target.value)} hint="One per line, in any language." />
+        <Field label="Other ways callers ask it" control="textarea" rows={3} placeholder="Deposit cash mein de sakte hain?" value={alternates} onChange={(e) => setAlternates(e.target.value)} hint="One per line, in any language." />
         {error && (
           <p className={styles.error} role="alert">
             {error}
