@@ -75,6 +75,7 @@ INSTALLED_APPS = [
     "audits",
     "dispositions",
     "questions",
+    "webhooks",
 ]
 
 MIDDLEWARE = [

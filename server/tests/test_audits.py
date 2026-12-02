@@ -1,5 +1,7 @@
 """Call audits (KAP-17), with Gemini mocked: input building, validation, triggers, API, call list, retention."""
 import copy
+import hashlib
+import hmac
 from datetime import datetime, timedelta
 from io import StringIO
 from zoneinfo import ZoneInfo
@@ -401,3 +403,70 @@ def test_purge_blanks_audit_quotes_but_keeps_scores(workspace, gemini):
     assert a.scores["naturalness"]["score"] == 3
     b = CallAudit.objects.get(call=new)
     assert not b.quotes_purged and b.summary
+
+
+
+
+# --- call.audit webhook ----------------------------------------------------------------------------
+
+def audit_events(sink):
+    return [r["body"] for r in sink if r["body"]["event"] == "call.audit"]
+
+
+def test_ready_audit_sends_signed_webhook(audits_on, endpoint, webhook_sink, gemini,
+                                          django_capture_on_commit_callbacks):
+    call = make_call(audits_on, version=make_version(audits_on), report=False)
+    store(call.room, django_capture_on_commit_callbacks)
+    [body] = audit_events(webhook_sink)
+    sent = next(r for r in webhook_sink if r["body"]["event"] == "call.audit")
+    assert sent["url"] == "https://hooks.example.com/d" and sent["headers"]["X-Event"] == "call.audit"
+    assert body["call"]["room"] == call.room and body["agent"]["version"] == 1
+    audit = CallAudit.objects.get(call=call)
+    assert body["audit"]["id"] == audit.pk and body["audit"]["status"] == "ready"
+    assert body["audit"]["overall_score"] == audit.overall_score and body["audit"]["requested_by"] is None
+    assert set(body["audit"]["areas"]) == set(AREA_KEYS)
+    assert set(body["audit"]["areas"]["listening"]) == {"score", "summary"}  # no evidence quotes
+    assert sent["headers"]["X-Signature"] == "sha256=" + hmac.new(b"s3cret", sent["raw"], hashlib.sha256).hexdigest()
+
+
+def test_skipped_and_failed_audits_send_webhook(audits_on, endpoint, webhook_sink, gemini,
+                                                django_capture_on_commit_callbacks):
+    store(make_call(audits_on, room="short", lines=LINES[:2], report=False).room, django_capture_on_commit_callbacks)
+    gemini.error = RuntimeError("boom")
+    store(make_call(audits_on, room="bad", report=False).room, django_capture_on_commit_callbacks)
+    events = {e["call"]["room"]: e["audit"] for e in audit_events(webhook_sink)}
+    assert events["short"]["status"] == "skipped" and events["short"]["skipped_reason"] == "too_short"
+    assert events["bad"]["status"] == "error" and events["bad"]["error"] == run.ERROR_FAILED
+
+
+def test_requeued_audit_sends_nothing_until_it_finishes(audits_on, endpoint, webhook_sink, gemini,
+                                                        django_capture_on_commit_callbacks):
+    gemini.error = RuntimeError("503 UNAVAILABLE. This model is currently experiencing high demand.")
+    call = make_call(audits_on, report=False)
+    store(call.room, django_capture_on_commit_callbacks)
+    assert audit_events(webhook_sink) == []
+    gemini.error = None
+    CallAudit.objects.filter(call=call).update(updated_at=timezone.now() - timedelta(minutes=6))
+    with django_capture_on_commit_callbacks(execute=True):
+        run.sweep()
+    assert [e["audit"]["status"] for e in audit_events(webhook_sink)] == ["ready"]
+
+
+def test_sweep_giving_up_sends_error_webhook(workspace, endpoint, webhook_sink, gemini,
+                                             django_capture_on_commit_callbacks):
+    audit = run.create(make_call(workspace))
+    CallAudit.objects.filter(pk=audit.pk).update(status=CallAudit.RUNNING, attempts=3,
+                                                 updated_at=timezone.now() - timedelta(minutes=10))
+    with django_capture_on_commit_callbacks(execute=True):
+        run.sweep()
+    [body] = audit_events(webhook_sink)
+    assert body["audit"]["status"] == "error" and body["audit"]["error"] == run.ERROR_TOO_LONG
+
+
+def test_endpoint_without_the_audit_event_gets_none(audits_on, endpoint, webhook_sink, gemini,
+                                                    django_capture_on_commit_callbacks):
+    endpoint.events = ["call.disposition"]
+    endpoint.save()
+    call = make_call(audits_on, report=False)
+    store(call.room, django_capture_on_commit_callbacks)
+    assert CallAudit.objects.get(call=call).status == CallAudit.READY and audit_events(webhook_sink) == []

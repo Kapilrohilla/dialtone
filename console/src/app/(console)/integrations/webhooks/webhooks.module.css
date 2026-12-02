@@ -1,0 +1,65 @@
+.page { display: flex; flex-direction: column; gap: var(--row-gap); padding: var(--gutter) 40px 48px; }
+.lead { margin: 0; color: var(--muted); font-size: 15px; max-width: 760px; }
+.note { margin: 0; color: var(--muted); font-size: 14px; }
+.mono { font-family: var(--font-mono); font-size: 14px; word-break: break-all; }
+.muted { color: var(--muted); }
+
+/* endpoints */
+.endpoint { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.url { font-family: var(--font-mono); font-size: 14px; color: var(--ink); word-break: break-all; }
+.desc { color: var(--muted); font-size: 14px; }
+.warning { display: inline-flex; align-items: center; gap: 6px; color: var(--bad); font-size: 13px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.eventChip { font-family: var(--font-mono); font-size: 12px; }
+.last { display: flex; flex-direction: column; gap: 2px; font-size: 14px; white-space: nowrap; }
+.actions { width: 48px; text-align: right; }
+.row { position: relative; }
+.rowButton { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.rowButton::after { content: ""; position: absolute; inset: 0; }
+.rowButton:focus-visible { outline: none; }
+.row:has(.rowButton:focus-visible) { outline: 2px solid var(--blue); outline-offset: -2px; }
+.row:hover { background: var(--well); }
+.menuCell { position: relative; z-index: 1; }
+
+/* slide-over form */
+.form { display: flex; flex-direction: column; gap: var(--row-gap); }
+.fieldset { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; border: 0; }
+.legend { margin-bottom: 4px; padding: 0; font-size: 14px; font-weight: 500; color: var(--ink-2); }
+.check { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer; }
+.check input { margin-top: 3px; accent-color: var(--amber); }
+.check strong { display: block; font-family: var(--font-mono); font-size: 14px; font-weight: 500; }
+.check span { color: var(--muted); font-size: 14px; }
+.fieldError { margin: 0; color: var(--bad); font-size: 14px; }
+.secret { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.secretValue { flex: 1 1 220px; min-width: 0; padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--well); font-family: var(--font-mono); font-size: 13px; word-break: break-all; }
+
+/* deliveries */
+.filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.select { width: 220px; }
+.date { width: 160px; }
+.search { flex: 1 1 200px; max-width: 280px; }
+.time { white-space: nowrap; font-size: 14px; }
+.call { display: flex; flex-direction: column; gap: 2px; }
+.code { font-family: var(--font-mono); font-size: 13px; }
+.pager { display: flex; align-items: center; justify-content: flex-end; gap: 12px; color: var(--ink-2); font-size: 15px; }
+.stale { opacity: 0.6; }
+
+/* delivery detail */
+.section { display: flex; flex-direction: column; gap: 8px; }
+.section h3 { margin: 0; font-size: 15px; }
+.summary { display: grid; grid-template-columns: 120px 1fr; gap: 6px 12px; margin: 0; font-size: 14px; }
+.summary dt { color: var(--muted); }
+.summary dd { margin: 0; min-width: 0; word-break: break-word; }
+.timeline { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.attempt { display: grid; grid-template-columns: 72px 56px auto 1fr; align-items: center; gap: 8px; font-size: 14px; }
+.attemptError { grid-column: 2 / -1; color: var(--muted); font-size: 13px; }
+.headers { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 0; font-family: var(--font-mono); font-size: 13px; }
+.headers dt { color: var(--muted); }
+.headers dd { margin: 0; word-break: break-all; }
+.codeBlock { margin: 0; max-height: 320px; overflow: auto; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--well); font-family: var(--font-mono); font-size: 13px; line-height: 1.5; white-space: pre-wrap; word-break: break-word; }
+.sectionHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.titleRow { display: inline-flex; align-items: center; gap: 8px; font-family: var(--font-mono); font-size: 16px; }
+
+@media (max-width: 900px) { .page { padding: var(--gutter) 16px; } }
+.call > span { white-space: nowrap; }
+.result { flex-wrap: nowrap; }

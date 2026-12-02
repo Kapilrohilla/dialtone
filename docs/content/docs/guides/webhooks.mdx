@@ -1,0 +1,129 @@
+---
+title: Webhooks
+description: Send call events to your own systems, verify their signatures, and read the delivery log.
+---
+
+Webhooks send call events to your own systems as they happen. Set them up under
+**Integrations → Webhooks**. Owners and admins add and change endpoints and read the delivery log; other
+members can see which endpoints exist, but not their secrets.
+
+## Endpoints
+
+An endpoint is a URL plus the events it receives. A workspace can have up to 20. Each one has:
+
+- **Endpoint URL:** where the server POSTs. Use `https://`.
+- **Description:** optional, for your team.
+- **Events:** at least one of the events below.
+- **Signing secret:** made when you add the endpoint. **Reveal**, **Copy** or **Rotate** it in the endpoint's
+  panel. Rotating takes effect straight away, so update your receiver at the same time.
+- **Active:** turn it off to pause the endpoint. Nothing is sent to a paused endpoint, and missed events are
+  not sent later.
+
+**Send test event** POSTs a `webhook.test` event to the endpoint, paused or not, so you can check your
+receiver before real calls arrive.
+
+The endpoint list shows each endpoint's status (**Active**, **Paused** or **Failing**), its last delivery and
+the share of deliveries that succeeded in the last 24 hours. An endpoint is **Failing** when its most recent
+deliveries gave up after every retry; the row says how many in a row and the last error. One successful
+delivery, a new URL, or resuming the endpoint clears it.
+
+## Events
+
+### `call.disposition`
+
+Sent each time a call's disposition is set or changed: by the AI at the end of the call, by the system
+(the list's fallback), or by a person in Call history.
+
+```json
+{
+  "event": "call.disposition",
+  "call": {"room": "call-…", "caller": "+9198…", "called": "+9180…", "started_at": "…", "ended_at": "…"},
+  "agent": {"id": 4, "name": "Driver hiring agent", "version": 7},
+  "disposition": {"code": "CBR", "name": "Call back requested", "group": "Call back",
+                  "fields": {"callback_time": "today 6 pm"}, "source": "ai", "note": "Driving now",
+                  "changed_by": null},
+  "previous_code": null,
+  "at": "2026-11-16T09:02:11Z"
+}
+```
+
+`source` is `ai`, `system` or `user`. See [Dispositions](/docs/guides/dispositions).
+
+### `call.audit`
+
+Sent each time a call audit finishes, whether it ran automatically or was re-run from the console.
+
+```json
+{
+  "event": "call.audit",
+  "call": {"room": "call-…", "caller": "+9198…", "called": "+9180…", "started_at": "…", "ended_at": "…"},
+  "agent": {"id": 4, "name": "Driver hiring agent", "version": 7},
+  "audit": {"id": 31, "status": "ready", "overall_score": 78,
+            "areas": {"listening": {"score": 4, "summary": "…"}},
+            "summary": "Polite and clear; …", "skipped_reason": null, "error": null,
+            "model": "gemini-…", "rubric_version": "…", "requested_by": null},
+  "at": "2026-11-16T09:03:40Z"
+}
+```
+
+`status` is `ready`, `skipped` (with `skipped_reason` `too_short` or `no_transcript`) or `error`. An audit
+that is waiting to be retried sends nothing until it finishes. Evidence quotes (the caller's words) are left
+out. `requested_by` is the person who re-ran the audit, or `null` for automatic audits.
+
+### `webhook.test`
+
+Only sent by **Send test event**:
+
+```json
+{"event": "webhook.test", "endpoint": {"id": 3, "url": "https://…"},
+ "message": "A test event from Dialtone. If you can read this, the endpoint works.", "at": "…"}
+```
+
+## Requests and signatures
+
+Every request is a `POST` with a JSON body and these headers:
+
+| Header | Value |
+|---|---|
+| `Content-Type` | `application/json` |
+| `User-Agent` | `dialtone-webhooks` |
+| `X-Event` | The event name, the same as the body's `event` |
+| `X-Delivery` | The delivery's id. A resend has a new one, so use the body to spot duplicates. |
+| `X-Signature` | `sha256=` and the HMAC-SHA256 of the raw body, keyed with the endpoint's secret |
+
+Check the signature against the raw bytes you received, before parsing the JSON:
+
+```python
+import hashlib, hmac
+
+def verified(secret: str, body: bytes, header: str) -> bool:
+    expected = "sha256=" + hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected, header)
+```
+
+## Retries
+
+Reply with any `2xx` within 10 seconds. Anything else (another status, a timeout, a refused connection) is
+tried again: three attempts in all, straight away, then after 5 and 30 seconds. After the third failure the
+delivery is marked **Failed** and the endpoint shows as failing. Delivery never holds up or changes a call.
+
+## Delivery log
+
+The **Delivery logs** tab lists every delivery, newest first. Filter by endpoint, event, status (Delivered,
+Failed, Retrying) and dates, or search by call ID or caller number. Open a delivery to see:
+
+- each attempt, when it ran, the HTTP status and how long it took
+- the request headers and the exact JSON body
+- the first 2,000 characters of the response
+
+**Resend** sends the same body again as a new delivery, to the endpoint's current URL and secret.
+
+Deliveries hold callers' numbers, so `purge_old_call_data` deletes them with transcripts (after 90 days by
+default).
+
+## Upgrading from the single disposition webhook
+
+Before endpoints, each workspace had one **Disposition webhook** URL under **Settings → Call handling**.
+Upgrading turns it into an endpoint described as "Moved from Settings → Call handling", subscribed to both
+events and keeping its signing secret, so receivers keep verifying. Its receiver now also gets `call.audit`
+events; untick that event on the endpoint if you don't want them.

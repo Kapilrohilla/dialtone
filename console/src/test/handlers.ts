@@ -1,6 +1,6 @@
 import { BUILTIN_EXPRESSIONS, BUILTIN_HINTS } from "@/lib/tokens";
 import { http, HttpResponse } from "msw";
-import { agent, agentListItem, callDetail, callPage, dashboard, dispositionList, dispositionListRow, faq, instance, knowledgeDoc, liveCall, me, phoneNumbers, presets, questionAsk, questionDetail, questionList, questionSettings, voices, workflow } from "@/test/fixtures";
+import { agent, agentListItem, callDetail, callPage, dashboard, dispositionList, dispositionListRow, faq, instance, knowledgeDoc, liveCall, me, phoneNumbers, presets, questionAsk, questionDetail, questionList, questionSettings, voices, webhookDeliveryDetail, webhookDeliveryPage, webhookEndpoints, workflow } from "@/test/fixtures";
 
 // Default happy-path responses. Tests override with server.use(...).
 export const handlers = [
@@ -39,4 +39,7 @@ export const handlers = [
   http.get("*/api/phone-numbers", () => HttpResponse.json(phoneNumbers)),
   http.get("*/api/dispositions", () => HttpResponse.json([dispositionListRow])),
   http.get("*/api/dispositions/:id", () => HttpResponse.json(dispositionList)),
+  http.get("*/api/webhooks/endpoints", () => HttpResponse.json(webhookEndpoints)),
+  http.get("*/api/webhooks/deliveries", () => HttpResponse.json(webhookDeliveryPage)),
+  http.get("*/api/webhooks/deliveries/:id", () => HttpResponse.json(webhookDeliveryDetail)),
 ];

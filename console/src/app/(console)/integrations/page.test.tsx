@@ -2,22 +2,39 @@ import userEvent from "@testing-library/user-event";
 import { screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
-import { me } from "@/test/fixtures";
+import { me, webhookEndpoints } from "@/test/fixtures";
 import { renderWithProviders } from "@/test/render";
 import { server } from "@/test/server";
 import IntegrationsPage from "./page";
 
 describe("integrations", () => {
-  it("lists the eight coming-soon integrations", () => {
+  it("shows webhooks as live and the rest as coming soon", async () => {
     renderWithProviders(<IntegrationsPage />, { route: "/integrations" });
     const rows = within(screen.getByRole("table")).getAllByRole("row").slice(1);
     expect(rows).toHaveLength(8);
-    expect(within(rows[0]).getByText("Google Sheets")).toBeInTheDocument();
-    expect(within(rows[0]).getByText("Add each call as a row")).toBeInTheDocument();
+    expect(within(rows[0]).getByText("Webhooks")).toBeInTheDocument();
+    expect(await within(rows[0]).findByText("1 endpoint failing")).toBeInTheDocument();
+    expect(within(rows[0]).getByRole("button", { name: "Manage" })).toBeInTheDocument();
+    expect(within(rows[1]).getByText("Google Sheets")).toBeInTheDocument();
     expect(within(rows[7]).getByText("Your own phone number (SIP)")).toBeInTheDocument();
-    expect(screen.getAllByText("Coming soon")).toHaveLength(8);
-    expect(screen.getByText("Connect your agents to the tools your team already uses. These are coming soon.")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /connect/i })).not.toBeInTheDocument();
+    expect(screen.getAllByText("Coming soon")).toHaveLength(7);
+  });
+
+  it("counts connected endpoints when none are failing", async () => {
+    server.use(
+      http.get("*/api/webhooks/endpoints", () =>
+        HttpResponse.json({ ...webhookEndpoints, endpoints: webhookEndpoints.endpoints.map((e) => ({ ...e, status: "active" })) }),
+      ),
+    );
+    renderWithProviders(<IntegrationsPage />, { route: "/integrations" });
+    expect(await screen.findByText("Connected · 2 endpoints")).toBeInTheDocument();
+  });
+
+  it("offers set up when there are no endpoints", async () => {
+    server.use(http.get("*/api/webhooks/endpoints", () => HttpResponse.json({ ...webhookEndpoints, endpoints: [] })));
+    renderWithProviders(<IntegrationsPage />, { route: "/integrations" });
+    expect(await screen.findByText("Not set up")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Set up" })).toBeInTheDocument();
   });
 
   it("request posts tool and note", async () => {

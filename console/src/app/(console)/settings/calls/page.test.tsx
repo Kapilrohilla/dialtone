@@ -28,30 +28,11 @@ function serve(role: Role = "owner", failure?: string) {
 const checkIn = () => screen.getByRole("switch", { name: "Check in when the caller goes quiet" });
 
 describe("calls settings", () => {
-  it("saves the disposition webhook URL and shows its signing secret", async () => {
-    const { patches } = serve("owner");
-    server.use(
-      http.patch("*/api/workspace", async ({ request }) => {
-        const body = (await request.json()) as Partial<Workspace>;
-        patches.push(body);
-        return HttpResponse.json({ ...me.workspace, ...body, webhook_secret: "whsec_123" });
-      }),
-    );
-    const user = userEvent.setup();
+  it("points to Integrations for webhooks", async () => {
+    serve("owner");
     renderWithProviders(<CallsSettingsPage />, { route: "/settings/calls" });
-    const url = await screen.findByRole("textbox", { name: "Webhook URL" });
-    expect(screen.getByRole("button", { name: "Save URL" })).toBeDisabled();
-    await user.type(url, "https://crm.example/hooks");
-    await user.click(screen.getByRole("button", { name: "Save URL" }));
-    expect(await screen.findByText("Webhook saved. The next disposition is sent there.")).toBeInTheDocument();
-    expect(patches).toEqual([{ webhook_url: "https://crm.example/hooks" }]);
-    expect(screen.getByRole("textbox", { name: "Signing secret" })).toHaveValue("whsec_123");
-  });
-
-  it("hides the webhook from editors", async () => {
-    serve("editor");
-    renderWithProviders(<CallsSettingsPage />, { route: "/settings/calls" });
-    expect(await screen.findByText("Only owners and admins can see and change the webhook.")).toBeInTheDocument();
+    const link = await screen.findByRole("link", { name: "Integrations → Webhooks" });
+    expect(link).toHaveAttribute("href", "/integrations/webhooks");
     expect(screen.queryByRole("textbox", { name: "Webhook URL" })).not.toBeInTheDocument();
   });
 

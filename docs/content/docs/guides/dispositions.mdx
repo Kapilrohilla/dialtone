@@ -1,6 +1,6 @@
 ---
 title: Dispositions
-description: Disposition lists, how the AI picks one at the end of a call, changing it later, and the webhook.
+description: Disposition lists, how the AI picks one at the end of a call, and changing it later.
 ---
 
 A **disposition** is the outcome of a call, such as `INTERESTED` or `CBR` (call back requested). The AI
@@ -51,29 +51,7 @@ is never overwritten by the agent's report.
 - **Call history:** filter by disposition (or "No disposition") and by report group.
 - **CSV export:** adds the columns `Disposition code`, `Disposition`, `Disposition set by` and
   `Disposition fields`.
-- **Webhook:** see below.
-
-## The `call.disposition` webhook
-
-Owners and admins set a **Disposition webhook** URL under **Settings → Call handling**. Each time a call's
-disposition is set or changed, the server POSTs:
-
-```json
-{
-  "event": "call.disposition",
-  "call": {"room": "call-…", "caller": "+9198…", "called": "+9180…", "started_at": "…", "ended_at": "…"},
-  "agent": {"id": 4, "name": "Driver hiring agent", "version": 7},
-  "disposition": {"code": "CBR", "name": "Call back requested", "group": "Call back",
-                  "fields": {"callback_time": "today 6 pm"}, "source": "ai", "note": "Driving now",
-                  "changed_by": null},
-  "previous_code": null,
-  "at": "2026-11-16T09:02:11Z"
-}
-```
-
-`source` is `ai`, `system` or `user`. The `X-Signature` header is `sha256=` followed by the HMAC-SHA256 of the
-raw body, keyed with the signing secret shown in Settings. Check it before you trust the body. Delivery is
-tried three times (immediately, then after 5 s and 30 s), and failures are logged by the server.
+- **Webhook:** each change is sent as a `call.disposition` event. See [Webhooks](/docs/guides/webhooks).
 
 ## Existing workspaces
 

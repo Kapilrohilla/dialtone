@@ -5,3 +5,4 @@
 .footer { display: flex; justify-content: flex-end; gap: 12px; }
 .note { margin: 0; color: var(--muted); font-size: 15px; }
 @media (max-width: 900px) { .page { padding: var(--gutter); } }
+.action { width: 120px; text-align: right; }

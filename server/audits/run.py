@@ -233,7 +233,16 @@ def _finish(audit_id: int, attempt: int, **fields) -> bool:
             setattr(a, k, v)
         a.finished_at = None if a.status in CallAudit.ACTIVE else timezone.now()
         a.save()
+    if a.status not in CallAudit.ACTIVE:
+        _notify(audit_id)
     return True
+
+
+def _notify(audit_id: int) -> None:
+    """Send the `call.audit` webhook for a finished audit. Never raises."""
+    from calls.webhooks import queue_audit_event
+
+    queue_audit_event(audit_id)
 
 
 def _ask(prompt: str, inp, weights, deadline: float, model: str) -> tuple[dict, dict]:
@@ -339,7 +348,10 @@ def revive(audit: CallAudit, now=None) -> bool:
         return False
     same = CallAudit.objects.filter(pk=audit.pk, status=audit.status, updated_at=audit.updated_at)
     if audit.attempts >= MAX_ATTEMPTS:
-        return bool(same.update(status=CallAudit.ERROR, error=ERROR_TOO_LONG, finished_at=now, updated_at=now))
+        gave_up = bool(same.update(status=CallAudit.ERROR, error=ERROR_TOO_LONG, finished_at=now, updated_at=now))
+        if gave_up:
+            _notify(audit.pk)
+        return gave_up
     if not same.update(status=CallAudit.QUEUED, updated_at=now):
         return False
     start(audit.pk)

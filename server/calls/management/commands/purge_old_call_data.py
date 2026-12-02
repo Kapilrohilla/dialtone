@@ -22,7 +22,7 @@ class Command(BaseCommand):
         "Delete transcripts older than --days: turn events and report `turns`, and blank the caller's words "
         "on TurnLabel rows (telecaller labels stay). Dispositions, summaries, answers and metrics stay. "
         "Also deletes call recordings older than --days (the row stays, marked purged) and recording files "
-        "older than a day that no recording row points at."
+        "older than a day that no recording row points at, and webhook delivery logs older than --days."
     )
 
     def add_arguments(self, parser):
@@ -33,6 +33,17 @@ class Command(BaseCommand):
         cutoff = timezone.now() - timedelta(days=days)
         self.transcripts(cutoff, days, dry_run)
         self.recordings(cutoff, days, dry_run)
+        self.webhook_deliveries(cutoff, days, dry_run)
+
+    def webhook_deliveries(self, cutoff, days, dry_run):
+        """Webhook delivery logs hold the caller's number and the full payload: delete them with the transcript."""
+        from webhooks.models import Delivery
+
+        old = Delivery.objects.filter(created_at__lt=cutoff)
+        n = old.count()
+        if not dry_run:
+            old.delete()
+        self.stdout.write(f"{'Would delete' if dry_run else 'Deleted'} {n} webhook deliveries older than {days} days.")
 
     def recordings(self, cutoff, days, dry_run):
         old = (

@@ -3,7 +3,6 @@ person's change with history, the calls filter and the call.disposition webhook.
 import copy
 import hashlib
 import hmac
-import json
 from importlib import import_module
 
 import pytest
@@ -279,48 +278,26 @@ def test_calls_filter_by_disposition_code_and_none(member, workspace):
 
 # --- webhook ----------------------------------------------------------------------------------------
 
-def test_webhook_secret_is_made_and_shown_to_admins_only(member, workspace):
-    admin = member("admin")
-    r = admin.patch("/api/workspace", {"webhook_url": "https://hooks.example.com/d"}, format="json")
-    assert r.status_code == 200 and r.data["webhook_url"] == "https://hooks.example.com/d"
-    assert len(r.data["webhook_secret"]) == 64
-    assert member("editor").get("/api/workspace").data["webhook_secret"] == ""
-    assert member("editor").patch("/api/workspace", {"webhook_url": ""}, format="json").status_code == 403
-    assert admin.patch("/api/workspace", {"webhook_url": "ftp://x"}, format="json").status_code == 400
-
-
-def test_disposition_change_sends_signed_webhook(client, workspace, monkeypatch, django_capture_on_commit_callbacks):
-    workspace.webhook_url, workspace.webhook_secret = "https://hooks.example.com/d", "s3cret"
-    workspace.save()
-    sent = []
-
-    class FakeThread:
-        def __init__(self, target, args, **kw):
-            self.target, self.args = target, args
-
-        def start(self):
-            sent.append(self.args)
-
-    monkeypatch.setattr(webhooks.threading, "Thread", FakeThread)
+def test_disposition_change_sends_signed_webhook(client, workspace, endpoint, webhook_sink,
+                                                 django_capture_on_commit_callbacks):
     version = make_version(workspace, make_list(workspace))
     with django_capture_on_commit_callbacks(execute=True):
         post(client, report_for(version, "CBR", callback_time="6 pm"))
-    assert len(sent) == 1
-    url, secret, body = sent[0]
-    event = json.loads(body)
-    assert url == "https://hooks.example.com/d" and event["event"] == "call.disposition"
+    [sent] = webhook_sink
+    event = sent["body"]
+    assert sent["url"] == "https://hooks.example.com/d" and event["event"] == "call.disposition"
+    assert sent["headers"]["X-Event"] == "call.disposition"
     assert event["disposition"]["code"] == "CBR" and event["disposition"]["source"] == "ai"
     assert event["disposition"]["fields"] == {"callback_time": "6 pm"} and event["previous_code"] is None
-    expected = "sha256=" + hmac.new(b"s3cret", body, hashlib.sha256).hexdigest()
-    assert webhooks.sign(secret, body) == expected
+    expected = "sha256=" + hmac.new(b"s3cret", sent["raw"], hashlib.sha256).hexdigest()
+    assert sent["headers"]["X-Signature"] == expected == webhooks.sign("s3cret", sent["raw"])
 
 
-def test_no_webhook_without_url(client, workspace, monkeypatch, django_capture_on_commit_callbacks):
-    monkeypatch.setattr(webhooks.threading, "Thread", lambda **kw: pytest.fail("no webhook expected"))
+def test_no_webhook_without_endpoint(client, workspace, webhook_sink, django_capture_on_commit_callbacks):
     version = make_version(workspace, make_list(workspace))
     with django_capture_on_commit_callbacks(execute=True):
         post(client, report_for(version, "INTERESTED"))
-    assert DispositionChange.objects.count() == 1
+    assert DispositionChange.objects.count() == 1 and webhook_sink == []
 
 
 def test_legacy_snapshot_matches_default_list():
@@ -348,10 +325,3 @@ def test_malformed_list_snapshot_does_not_break_ingest(client, workspace):
     assert post(client, report_for(version, "NOPE")).status_code == 200
     call = Call.objects.get(room="call-d")
     assert (call.disposition_code, call.disposition_source) == ("OK", "system")
-
-
-def test_webhook_url_hidden_from_non_admins(member, workspace):
-    workspace.webhook_url, workspace.webhook_secret = "https://hooks.example.com/d", "s3cret"
-    workspace.save()
-    assert member("editor").get("/api/workspace").data["webhook_url"] == ""
-    assert member("admin").get("/api/workspace").data["webhook_url"] == "https://hooks.example.com/d"

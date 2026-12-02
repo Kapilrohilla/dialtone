@@ -9,6 +9,17 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Webhooks**: **Integrations → Webhooks** is live. Owners and admins register several endpoints, each with
+  its own URL, description, events (`call.disposition`, `call.audit`), signing secret (reveal, copy, rotate) and
+  an on/off switch, and can send a `webhook.test` event. A new `call.audit` event is sent whenever a call audit
+  finishes (ready, skipped or error). Every delivery is logged with each attempt's HTTP status, timing and
+  response, and the exact request; the **Delivery logs** tab filters by endpoint, event, status, dates and call,
+  and any delivery can be resent. Endpoints show as failing after a delivery gives up, with the last error.
+  Requests now also carry an `X-Delivery` header. `purge_old_call_data` deletes delivery logs with transcripts.
+  New endpoints: `/api/webhooks/endpoints`, `/api/webhooks/endpoints/{id}`,
+  `/api/webhooks/endpoints/{id}/rotate-secret|test`, `/api/webhooks/deliveries`, `/api/webhooks/deliveries/{id}`
+  and `/api/webhooks/deliveries/{id}/resend`.
+
 - **Caller questions and the FAQ**: every workspace has an editable **FAQ** (Knowledge base → FAQ) of questions,
   answers, categories and other ways callers ask them, with CSV import. Every agent quotes the FAQ once published,
   without linking it, and each entry shows whether callers hear it yet. After each call, Gemini finds the
@@ -86,6 +97,10 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   ([KAP-38](https://linear.app/kapil-rohilla/issue/KAP-38/settings-general-custom-logo-and-theme-saffron-ocean-forest), [#20](https://github.com/Kapilrohilla/dialtone/pull/20)).
 
 ### Changed
+
+- The single **Disposition webhook** in **Settings → Call handling** is replaced by webhook endpoints. Upgrading
+  moves each workspace's URL and secret into an endpoint subscribed to both events, so receivers keep verifying;
+  `webhook_url` and `webhook_secret` are no longer in `/api/workspace`.
 
 - The sidebar footer has **Documentation** and **Support** links (open in a new tab) and a **Log out**
   button, in place of the avatar, name, role and user menu ([KAP-40](https://linear.app/kapil-rohilla/issue/KAP-40/voice-test-call-drops-on-tab-switch-and-panel-stays-live-after-hang-up)).

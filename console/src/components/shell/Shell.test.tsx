@@ -16,7 +16,7 @@ describe("shell", () => {
     expect(await screen.findByText("Northwind Voice")).toBeInTheDocument();
     expect(screen.getByText("NV")).toBeInTheDocument();
     expect(await screen.findByText("Northwind Car Rentals")).toBeInTheDocument();
-    expect(screen.getByText("Soon")).toBeInTheDocument();
+    expect(screen.queryByText("Soon")).not.toBeInTheDocument(); // Integrations has live webhooks now
     expect(screen.queryByText("Kapil Rohilla")).not.toBeInTheDocument();
     expect(screen.queryByText("KR")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "User menu" })).not.toBeInTheDocument();

@@ -65,6 +65,7 @@ earlier one.
 | `knowledge` | Knowledge documents and revisions |
 | `calls` | Calls, events, reports, recordings, live calls, LiveKit webhook, dashboard, mood labels |
 | `runtime` | Endpoints the agent calls during a call |
+| `webhooks` | Outgoing webhooks: endpoints, signed delivery with retries, the delivery log |
 
 Management commands (run with
 `docker compose -f deploy/docker-compose.yml --env-file .env exec dialtone-server python manage.py …`):
@@ -75,7 +76,7 @@ Management commands (run with
 | `create_member EMAIL [--name N] [--role owner\|admin\|editor\|viewer] [--workspace SLUG]` | Creates a console user (prompts for a password). Without `--workspace` it uses the only workspace. |
 | `ensure_default_workspace` | Creates the "Default workspace" (slug `default`) if none exists. The server container runs it at startup. |
 | `createsuperuser` (`make server-admin`) | Django superuser for `/admin/` and instance settings. |
-| `purge_old_call_data [--days 90] [--dry-run]` | Deletes transcripts and recordings older than N days. |
+| `purge_old_call_data [--days 90] [--dry-run]` | Deletes transcripts, recordings and webhook delivery logs older than N days. |
 | `mood_eval [--since DATE]` | Scores mood labels; see [Mood evaluation](/docs/guides/mood-evaluation). |
 | `purge_turns` | Deletes captured caller speech after a mood evaluation. |
 | `copy_from_sqlite`, `import_legacy_calls` | One-off migrations from older dashboards. |

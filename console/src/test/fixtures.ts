@@ -1,4 +1,7 @@
 import type {
+  WebhookDeliveryDetail,
+  WebhookDeliveryPage,
+  WebhookEndpointList,
   Faq,
   QuestionAsk,
   QuestionDetail,
@@ -53,8 +56,6 @@ export const me: Me = {
     audit_weights: { naturalness: 25, listening: 20, empathy: 15, pacing: 15, flow: 15, accuracy: 10 },
     audit_instructions: "",
     audit_fix_auto_apply: false,
-    webhook_url: "",
-    webhook_secret: "",
     ai_models: {},
   },
   preferences: { appearance: "system", notify_needs_person: true, notify_daily_summary: false, time_zone: "Asia/Kolkata" },
@@ -659,4 +660,95 @@ export const questionAsk: QuestionAsk = {
     { speaker: "caller", text: "Can I pay the security deposit in cash at pickup?", at_s: 64, highlight: "question" },
     { speaker: "agent", text: "We require a credit card on file for all rental reservations.", at_s: 72, highlight: "reply" },
   ],
+};
+
+// ---- webhooks ----
+
+export const webhookEndpoints: WebhookEndpointList = {
+  can_manage: true,
+  events: [
+    { name: "call.disposition", description: "When a call's outcome is set or changed" },
+    { name: "call.audit", description: "When the AI finishes scoring a call" },
+  ],
+  endpoints: [
+    {
+      id: 1,
+      url: "https://crm.example.com/hooks/dialtone",
+      description: "CRM sync",
+      events: ["call.disposition", "call.audit"],
+      is_active: true,
+      status: "active",
+      consecutive_failures: 0,
+      last_error: "",
+      secret: "a".repeat(64),
+      last_delivery: { id: 11, at: "2026-11-05T04:30:00Z", status: "delivered", response_status: 200 },
+      sent_24h: 40,
+      success_rate_24h: 97.5,
+      created_at: "2026-11-01T04:30:00Z",
+      created_by: "Asha Rao",
+    },
+    {
+      id: 2,
+      url: "https://billing.example.com/hooks",
+      description: "",
+      events: ["call.disposition"],
+      is_active: true,
+      status: "failing",
+      consecutive_failures: 5,
+      last_error: "HTTP 502 Bad Gateway",
+      secret: "b".repeat(64),
+      last_delivery: { id: 12, at: "2026-11-05T04:20:00Z", status: "failed", response_status: 502 },
+      sent_24h: 5,
+      success_rate_24h: 0,
+      created_at: "2026-11-02T04:30:00Z",
+      created_by: "Asha Rao",
+    },
+  ],
+};
+
+export const webhookDeliveryPage: WebhookDeliveryPage = {
+  count: 2,
+  page: 1,
+  pages: 1,
+  results: [
+    {
+      id: 12,
+      event: "call.disposition",
+      status: "failed",
+      endpoint: { id: 2, url: "https://billing.example.com/hooks" },
+      call: { room: "call-7f2a", caller: "+919876543210" },
+      response_status: 502,
+      attempts: 3,
+      duration_ms: 3600,
+      created_at: "2026-11-05T04:19:00Z",
+      finished_at: "2026-11-05T04:20:00Z",
+      resend_of: null,
+    },
+    {
+      id: 11,
+      event: "call.audit",
+      status: "delivered",
+      endpoint: { id: 1, url: "https://crm.example.com/hooks/dialtone" },
+      call: { room: "call-1b9c", caller: "+919812345678" },
+      response_status: 200,
+      attempts: 1,
+      duration_ms: 142,
+      created_at: "2026-11-05T04:30:00Z",
+      finished_at: "2026-11-05T04:30:00Z",
+      resend_of: null,
+    },
+  ],
+};
+
+export const webhookDeliveryDetail: WebhookDeliveryDetail = {
+  ...webhookDeliveryPage.results[0],
+  attempt_log: [
+    { n: 1, at: "2026-11-05T04:19:00Z", status_code: 502, duration_ms: 1200, error: "HTTP 502 Bad Gateway", response: "bad gateway" },
+    { n: 2, at: "2026-11-05T04:19:05Z", status_code: 502, duration_ms: 1200, error: "HTTP 502 Bad Gateway", response: "bad gateway" },
+    { n: 3, at: "2026-11-05T04:19:35Z", status_code: null, duration_ms: 1200, error: "Timed out", response: "" },
+  ],
+  request: {
+    headers: { "Content-Type": "application/json", "User-Agent": "dialtone-webhooks", "X-Event": "call.disposition", "X-Delivery": "12", "X-Signature": "sha256=…" },
+    body: { event: "call.disposition", call: { room: "call-7f2a" }, disposition: { code: "CBR" } },
+  },
 };

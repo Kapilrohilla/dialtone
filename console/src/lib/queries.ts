@@ -58,6 +58,13 @@ import type {
   Workflow,
   WorkflowListItem,
   Workspace,
+  WebhookDeliveryDetail,
+  WebhookDeliveryFilters,
+  WebhookDeliveryPage,
+  WebhookDelivery,
+  WebhookEndpoint,
+  WebhookEndpointInput,
+  WebhookEndpointList,
 } from "@/lib/types";
 
 // Query keys and hooks live here, one commented section per area. Later tasks add their own sections below.
@@ -86,7 +93,7 @@ export function useUpdateWorkspace() {
   return useMutation({
     mutationFn: (
       body: Partial<
-        Pick<Workspace, "dead_air_enabled" | "recording_enabled" | "audit_enabled" | "audit_sample_pct" | "audit_weights" | "audit_instructions" | "audit_fix_auto_apply" | "webhook_url">
+        Pick<Workspace, "dead_air_enabled" | "recording_enabled" | "audit_enabled" | "audit_sample_pct" | "audit_weights" | "audit_instructions" | "audit_fix_auto_apply">
       > & { ai_models?: Record<string, string | null> },
     ) => apiFetch<Workspace>("/api/workspace", { method: "PATCH", json: body }),
     onSuccess: (workspace, body) => {
@@ -950,6 +957,139 @@ export function usePhoneNumbers() {
 /** Tells us which tool a workspace wants next. Any member may ask. */
 export function useRequestIntegration() {
   return useMutation({ mutationFn: (body: { tool: string; note: string }) => apiFetch<unknown>("/api/integrations/requests", { method: "POST", json: body }) });
+}
+
+// ---- webhooks (Integrations → Webhooks) ----
+
+export const webhookEndpointsKey = ["webhooks", "endpoints"] as const;
+export const webhookDeliveriesKey = ["webhooks", "deliveries"] as const;
+
+/** The registry; any member may read it (the secrets only for owners and admins). */
+export function useWebhookEndpoints() {
+  return useQuery({ queryKey: webhookEndpointsKey, queryFn: () => apiFetch<WebhookEndpointList>("/api/webhooks/endpoints") });
+}
+
+/** An endpoint the server just returned replaces the cached one (or joins the list). */
+function useRememberEndpoint() {
+  const qc = useQueryClient();
+  return (ep: WebhookEndpoint) => {
+    qc.setQueryData<WebhookEndpointList>(webhookEndpointsKey, (list) => {
+      if (!list) return list;
+      const known = list.endpoints.some((e) => e.id === ep.id);
+      return { ...list, endpoints: known ? list.endpoints.map((e) => (e.id === ep.id ? ep : e)) : [...list.endpoints, ep] };
+    });
+  };
+}
+
+/** Field errors (`url`, `events`) stay on the error for the form to show. */
+export function useCreateWebhookEndpoint() {
+  const remember = useRememberEndpoint();
+  return useMutation({
+    mutationFn: (body: WebhookEndpointInput) => apiFetch<WebhookEndpoint>("/api/webhooks/endpoints", { method: "POST", json: body }),
+    onSuccess: remember,
+  });
+}
+
+export function useUpdateWebhookEndpoint() {
+  const remember = useRememberEndpoint();
+  return useMutation({
+    mutationFn: ({ id, ...body }: WebhookEndpointInput & { id: number }) =>
+      apiFetch<WebhookEndpoint>(`/api/webhooks/endpoints/${id}`, { method: "PATCH", json: body }),
+    onSuccess: remember,
+  });
+}
+
+export function useDeleteWebhookEndpoint() {
+  const qc = useQueryClient();
+  const toast = useToast();
+  return useMutation({
+    mutationFn: (id: number) => apiFetch<void>(`/api/webhooks/endpoints/${id}`, { method: "DELETE" }),
+    onSuccess: (_, id) => {
+      qc.setQueryData<WebhookEndpointList>(webhookEndpointsKey, (list) => (list ? { ...list, endpoints: list.endpoints.filter((e) => e.id !== id) } : list));
+      void qc.invalidateQueries({ queryKey: webhookDeliveriesKey });
+      toast.show("Endpoint deleted.", "ok");
+    },
+    onError: (e) => toast.show(e instanceof ApiError ? e.detail : "Could not delete the endpoint.", "bad"),
+  });
+}
+
+export function useRotateWebhookSecret() {
+  const remember = useRememberEndpoint();
+  const toast = useToast();
+  return useMutation({
+    mutationFn: (id: number) => apiFetch<WebhookEndpoint>(`/api/webhooks/endpoints/${id}/rotate-secret`, { method: "POST" }),
+    onSuccess: (ep) => {
+      remember(ep);
+      toast.show("New signing secret made. Update your receiver; the old one stops working now.", "ok");
+    },
+    onError: (e) => toast.show(e instanceof ApiError ? e.detail : "Could not rotate the secret.", "bad"),
+  });
+}
+
+/** Refresh the log and the registry a moment after sending, when the first attempt has usually finished. */
+function useRefreshAfterSend() {
+  const qc = useQueryClient();
+  return () => {
+    const refresh = () => {
+      void qc.invalidateQueries({ queryKey: webhookDeliveriesKey });
+      void qc.invalidateQueries({ queryKey: webhookEndpointsKey });
+    };
+    refresh();
+    setTimeout(refresh, 2500);
+  };
+}
+
+export function useSendWebhookTest() {
+  const refresh = useRefreshAfterSend();
+  const toast = useToast();
+  return useMutation({
+    mutationFn: (id: number) => apiFetch<WebhookDelivery>(`/api/webhooks/endpoints/${id}/test`, { method: "POST" }),
+    onSuccess: () => {
+      toast.show("Test event sent. See it in Delivery logs.", "ok");
+      refresh();
+    },
+    onError: (e) => toast.show(e instanceof ApiError ? e.detail : "Could not send the test event.", "bad"),
+  });
+}
+
+export function useResendWebhookDelivery() {
+  const refresh = useRefreshAfterSend();
+  const toast = useToast();
+  return useMutation({
+    mutationFn: (id: number) => apiFetch<WebhookDelivery>(`/api/webhooks/deliveries/${id}/resend`, { method: "POST" }),
+    onSuccess: () => {
+      toast.show("Sent again as a new delivery.", "ok");
+      refresh();
+    },
+    onError: (e) => toast.show(e instanceof ApiError ? e.detail : "Could not resend.", "bad"),
+  });
+}
+
+function deliveryQuery(f: WebhookDeliveryFilters): string {
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(f)) if (v !== undefined && v !== "" && !(k === "page" && v === 1)) q.set(k, String(v));
+  const s = q.toString();
+  return s ? `?${s}` : "";
+}
+
+/** The delivery log (owners and admins), newest first, 25 a page. Polls while something is still being sent. */
+export function useWebhookDeliveries(f: WebhookDeliveryFilters, { enabled = true }: { enabled?: boolean } = {}) {
+  return useQuery({
+    queryKey: [...webhookDeliveriesKey, f],
+    queryFn: () => apiFetch<WebhookDeliveryPage>(`/api/webhooks/deliveries${deliveryQuery(f)}`),
+    placeholderData: keepPreviousData,
+    enabled,
+    refetchInterval: (q) => (q.state.data?.results.some((d) => d.status === "pending" || d.status === "retrying") ? 5000 : false),
+  });
+}
+
+export function useWebhookDelivery(id: number | null) {
+  return useQuery({
+    queryKey: [...webhookDeliveriesKey, "detail", id],
+    queryFn: () => apiFetch<WebhookDeliveryDetail>(`/api/webhooks/deliveries/${id}`),
+    enabled: id !== null,
+    refetchInterval: (q) => (q.state.data && (q.state.data.status === "pending" || q.state.data.status === "retrying") ? 5000 : false),
+  });
 }
 
 // ---- password ----

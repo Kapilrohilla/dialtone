@@ -20,9 +20,7 @@ class Workspace(models.Model):
     audit_instructions = models.TextField(blank=True, default="")  # extra notes for the rubric
     # Audit fixes (KAP-37): apply confident, repeated fixes to the draft by themselves. Never publishes.
     audit_fix_auto_apply = models.BooleanField(default=False)
-    # Disposition webhook (KAP-46): a `call.disposition` event is POSTed here, signed with the secret.
-    webhook_url = models.URLField(max_length=500, blank=True, default="")
-    webhook_secret = models.CharField(max_length=64, blank=True, default="")
+    # Webhooks moved to their own endpoints (webhooks.Endpoint, Integrations → Webhooks).
     # AI models (KAP-47): {purpose: model id} chosen in Settings → AI models; missing = the .env default.
     ai_models = models.JSONField(default=dict, blank=True)
     # Caller questions (KAP-48): threshold, count, window, strictness, gaps... (questions.prefs); missing = default.

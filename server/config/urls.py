@@ -14,6 +14,7 @@ urlpatterns = [
     path("api/", include("dispositions.urls")),
     path("api/", include("aimodels.urls")),
     path("api/", include("questions.urls")),
+    path("api/", include("webhooks.urls")),
     path("", include("audits.urls")),
     path("", include("calls.urls")),
 ]

@@ -69,3 +69,39 @@ def _no_question_threads(monkeypatch):
     from questions import run
 
     monkeypatch.setattr(run, "start", lambda scan_id: None)
+
+
+class WebhookSink(list):
+    """Requests the fake receiver got: {"url", "headers", "body" (parsed), "raw"}. Set `responses` to a list of
+    (status or None, text, error) to answer in turn; the default answers 200."""
+
+    responses: list
+
+
+@pytest.fixture
+def webhook_sink(monkeypatch):
+    """Webhook deliveries run inline (no thread, no waits) against a fake receiver instead of the network."""
+    import json
+
+    from webhooks import dispatch
+
+    sink = WebhookSink()
+    sink.responses = []
+
+    def fake_post(url, headers, body):
+        sink.append({"url": url, "headers": headers, "body": json.loads(body), "raw": body})
+        return sink.responses.pop(0) if sink.responses else (200, "ok", "")
+
+    monkeypatch.setattr(dispatch, "_post", fake_post)
+    monkeypatch.setattr(dispatch, "start", dispatch.run)
+    monkeypatch.setattr(dispatch, "RETRY_DELAYS_S", (0, 0, 0))
+    return sink
+
+
+@pytest.fixture
+def endpoint(workspace):
+    """An active endpoint of `workspace` subscribed to every event."""
+    from webhooks.models import EVENTS, Endpoint
+
+    return Endpoint.objects.create(workspace=workspace, url="https://hooks.example.com/d", events=list(EVENTS),
+                                   secret="s3cret")

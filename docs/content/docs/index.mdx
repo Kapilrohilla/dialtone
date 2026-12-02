@@ -70,7 +70,8 @@ call ends. See [Architecture](/docs/reference/architecture) for the details.
 - **Live handoff (optional):** transfers an upset caller to a person when they agree (`HANDOFF_SIP_URI`).
 - **Outcome:** every call ends with one disposition from the agent's disposition list, plus a reason, the
   captured answers and a summary. It shows in the console's call history, where a person can change it, and
-  is sent to your `call.disposition` webhook. See [Dispositions](/docs/guides/dispositions).
+  is sent to your webhook endpoints as `call.disposition`. See [Dispositions](/docs/guides/dispositions)
+  and [Webhooks](/docs/guides/webhooks).
 - **Recording:** optional, per workspace, with a spoken consent line.
 
 ## Requirements

@@ -30,10 +30,6 @@ export type Workspace = {
   audit_instructions: string;
   /** Audit fixes that pass checks, are confident and show in 3+ calls are applied to the draft on their own. */
   audit_fix_auto_apply: boolean;
-  /** Where `call.disposition` events are POSTed; "" when off (and for people who aren't owners or admins). */
-  webhook_url: string;
-  /** Signs webhook bodies (HMAC-SHA256, X-Signature); "" when there is no URL or for non-admins. */
-  webhook_secret: string;
   /** Settings → AI models: {purpose: model id}; a missing purpose uses the server's .env default. */
   ai_models: Record<string, string>;
 };
@@ -745,3 +741,71 @@ export type QuestionSettingsPayload = {
   defaults: QuestionSettings;
   preview: { needs_review: number; calls: number };
 };
+
+// server/webhooks/api.py (Integrations → Webhooks)
+
+export type WebhookEventName = "call.disposition" | "call.audit";
+export type WebhookEndpointStatus = "active" | "paused" | "failing";
+export type WebhookDeliveryStatus = "pending" | "retrying" | "delivered" | "failed";
+
+/** One registered endpoint. `secret` is "" for people who aren't owners or admins. */
+export type WebhookEndpoint = {
+  id: number;
+  url: string;
+  description: string;
+  events: WebhookEventName[];
+  is_active: boolean;
+  status: WebhookEndpointStatus;
+  /** Deliveries in a row that gave up after every retry. */
+  consecutive_failures: number;
+  last_error: string;
+  secret: string;
+  last_delivery: { id: number; at: string; status: WebhookDeliveryStatus; response_status: number | null } | null;
+  /** Finished deliveries in the last 24 hours, and the share delivered (null with none). */
+  sent_24h: number;
+  success_rate_24h: number | null;
+  created_at: string;
+  created_by: string | null;
+};
+
+/** GET /api/webhooks/endpoints */
+export type WebhookEndpointList = {
+  endpoints: WebhookEndpoint[];
+  events: { name: WebhookEventName; description: string }[];
+  can_manage: boolean;
+};
+
+export type WebhookEndpointInput = { url?: string; description?: string; events?: WebhookEventName[]; is_active?: boolean };
+
+/** One row of the delivery log. `event` may also be "webhook.test". */
+export type WebhookDelivery = {
+  id: number;
+  event: string;
+  status: WebhookDeliveryStatus;
+  endpoint: { id: number; url: string };
+  call: { room: string; caller: string | null } | null;
+  response_status: number | null;
+  attempts: number;
+  duration_ms: number | null;
+  created_at: string;
+  finished_at: string | null;
+  resend_of: number | null;
+};
+
+export type WebhookAttempt = {
+  n: number;
+  at: string;
+  status_code: number | null;
+  duration_ms: number;
+  error: string;
+  response: string;
+};
+
+export type WebhookDeliveryDetail = WebhookDelivery & {
+  attempt_log: WebhookAttempt[];
+  request: { headers: Record<string, string>; body: unknown };
+};
+
+export type WebhookDeliveryPage = { results: WebhookDelivery[]; count: number; page: number; pages: number };
+
+export type WebhookDeliveryFilters = { endpoint?: string; event?: string; status?: string; q?: string; from?: string; to?: string; page?: number };

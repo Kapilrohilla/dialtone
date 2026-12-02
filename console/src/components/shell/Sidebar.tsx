@@ -78,11 +78,6 @@ export function Sidebar() {
                   <span className="mono">{questionCount}</span>
                 </Chip>
               )}
-              {href === "/integrations" && (
-                <Chip tone="muted" className={styles.count}>
-                  Soon
-                </Chip>
-              )}
             </Link>
           );
         }).flatMap((link, i) => (NAV[i].href === "/knowledge" && inKnowledge ? [link, <KnowledgeLinks key="knowledge-sub" pathname={pathname} />] : [link]))}

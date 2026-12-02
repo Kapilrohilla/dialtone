@@ -1,4 +1,3 @@
-import secrets
 
 from django.contrib.auth import authenticate, get_user_model, login, logout, update_session_auth_hash
 from django.contrib.auth.password_validation import validate_password
@@ -195,9 +194,6 @@ class WorkspaceView(APIView):
         fields = list(changes)
         for key, value in changes.items():
             setattr(ws, key, value)
-        if ws.webhook_url and not ws.webhook_secret:
-            ws.webhook_secret = secrets.token_hex(32)
-            fields.append("webhook_secret")
         if fields:
             ws.save(update_fields=fields)
         return Response(s.workspace_payload(ws, can_manage=True))
