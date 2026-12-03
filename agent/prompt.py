@@ -456,6 +456,42 @@ def opening_instructions(
     )
 
 
+def _purpose(lead: dict) -> str:
+    value = lead.get("purpose") if isinstance(lead, dict) else None
+    return " ".join(value.split())[:200].rstrip(".") if isinstance(value, str) else ""
+
+
+def outbound_opening_line(
+    lead: dict, persona_name: str | None = None, recording: bool = False, who: Identity | None = None
+) -> str:
+    """The opening line of a call the agent placed (KAP-49): who is calling, from which company, why (the lead's
+    "purpose", when given), and the recording notice when the call is recorded."""
+    who = who or identity()
+    line = f"{persona_mod.greeting(who.personality, lead)},{_intro(persona_name, who.company, who.gender)}"
+    if purpose := _purpose(lead):
+        line += f" Yeh call {purpose} ke baare mein hai."
+    line += " Kya abhi ek minute baat kar sakte hain?"
+    if recording and who.consent:
+        line += " " + who.consent
+    return line
+
+
+def outbound_opening_instructions(
+    lead: dict, persona_name: str | None = None, recording: bool = False, who: Identity | None = None
+) -> str:
+    who = who or identity()
+    return (
+        "This is an outbound call: you called this person; they did not call you.\n"
+        f"Your opening line: {outbound_opening_line(lead, persona_name, recording, who)}\n"
+        "Say it as soon as they pick up. If they speak first (e.g. \"hello\", \"haan ji\", \"kaun?\"), "
+        f"acknowledge it briefly (\"{persona_mod.hello(who.personality)}\"), then say your opening line. Always say "
+        "who you are and why you are calling before anything else, and say the opening line only once.\n"
+        "If it's a bad time, ask when to call back, record the outcome and end the call politely. If they ask not "
+        "to be called again, apologise, confirm they won't be called again, record the outcome with do_not_call "
+        "true and end the call."
+    )
+
+
 def builtin_instructions(lead: dict, language_rules: str, recording: bool = False) -> str:
     """The prompt used when the console has no config for this call (identity from the env)."""
     return "\n\n".join(

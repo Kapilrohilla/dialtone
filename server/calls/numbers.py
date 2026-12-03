@@ -16,6 +16,32 @@ def same_number(a, b) -> bool:
     return a == b or a == "91" + b or b == "91" + a
 
 
+def e164(value) -> str | None:
+    """The number in E.164 form ("+919820145567"), or None when it isn't a phone number. Numbers without a
+    country code are Indian: 10 digits, or 11 with the trunk prefix 0 ("080 4718 2200")."""
+    text = str(value or "").strip()
+    if not text or not re.fullmatch(r"\+?[0-9\s().-]+", text):
+        return None
+    raw = re.sub(r"[^0-9]", "", text)
+    if text.startswith("+"):
+        number = raw
+    elif text.startswith("00"):
+        number = raw[2:]
+    elif len(raw) == 10 and raw[0] != "0":
+        number = "91" + raw
+    elif len(raw) == 11 and raw[0] == "0":
+        number = "91" + raw[1:]
+    elif len(raw) == 12 and raw.startswith("91"):
+        number = raw
+    else:
+        return None
+    if not 8 <= len(number) <= 15 or number[0] == "0":
+        return None
+    if number.startswith("91") and len(number) != 12:
+        return None  # Indian numbers are 10 digits after the country code
+    return "+" + number
+
+
 def strip_nul(value):
     """Remove NUL characters from every string (keys too), recursively; Postgres text/jsonb rejects them."""
     if isinstance(value, str):

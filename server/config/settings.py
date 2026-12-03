@@ -33,6 +33,10 @@ SIM_LLM_MODEL = os.getenv("SIM_LLM_MODEL", "") or "gemini-3.6-flash"
 # browser connects to. The default works with `make tunnel`, which forwards port 7880.
 AGENT_NAME = os.getenv("AGENT_NAME", "phone-agent")
 LIVEKIT_PUBLIC_URL = os.getenv("LIVEKIT_PUBLIC_URL", "ws://localhost:7880")
+# Outbound calls (KAP-49) are placed only inside this window, in whole hours IST. It can be narrowed, never widened
+# past 09:00 to 21:00 (outbound/window.py).
+OUTBOUND_CALLING_START = int(os.getenv("OUTBOUND_CALLING_START") or "9")
+OUTBOUND_CALLING_END = int(os.getenv("OUTBOUND_CALLING_END") or "21")
 # Workflow builder "Suggest with AI": Gemini proposes other caller answers and expressions (workflows/suggest.py).
 GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY", "")
 SUGGEST_LLM_MODEL = os.getenv("SUGGEST_LLM_MODEL", "gemini-3.6-flash")
@@ -76,6 +80,7 @@ INSTALLED_APPS = [
     "dispositions",
     "questions",
     "webhooks",
+    "outbound",
 ]
 
 MIDDLEWARE = [

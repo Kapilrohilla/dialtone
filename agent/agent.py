@@ -52,11 +52,19 @@ from livekit.agents.metrics import EOUMetrics, LLMMetrics, RealtimeModelMetrics,
 from livekit.plugins import silero
 
 from adapt import apply_mood, sends_mood_notes, set_tts_speed
-from console_config import Config, dashboard_url, load_config, load_draft_config, web_test_agent_id
+from console_config import (
+    Config,
+    dashboard_url,
+    load_config,
+    load_draft_config,
+    load_outbound_config,
+    web_test_agent_id,
+)
 from behavior import BehaviorTracker, reply_latency_reliable
 from dead_air import DeadAirConfig, DeadAirWatcher
 from events import EventSink
 from greeting import GreetingGate, greeting_instructions, start_path_refusal
+from outbound import OutboundCall, dial, outbound_call, report_attempt
 from metrics import LatencyStats
 from mood import MoodReading, MoodTracker
 from prompt import BASE_INSTRUCTIONS, SCRIPT_FALLBACK, SYSTEM_LAYER  # noqa: F401  (layers live in prompt.py)
@@ -69,6 +77,8 @@ from prompt import (
     end_step_refusal,
     identity,
     opening_instructions,
+    outbound_opening_instructions,
+    outbound_opening_line,
 )
 from prompt import (  # noqa: F401  (re-exported: tests and callers use agent.X)
     DEFAULT_LANGUAGE,
@@ -254,8 +264,13 @@ def dispatch_metadata(metadata: str) -> dict:
 
 def lead_record(metadata: str) -> dict:
     """The lead record passed as JSON dispatch metadata; empty when there is none. The console's
-    voice-test marker ("web_test") is not part of the lead, so the agent never sees it as a fact."""
-    return {k: v for k, v in dispatch_metadata(metadata).items() if k != "web_test"}
+    voice-test marker ("web_test") is not part of the lead, so the agent never sees it as a fact. An outbound
+    call (KAP-49) carries the lead under "lead", next to the dial details the agent must not see."""
+    data = dispatch_metadata(metadata)
+    if "outbound" in data:
+        lead = data.get("lead")
+        return dict(lead) if isinstance(lead, dict) else {}
+    return {k: v for k, v in data.items() if k != "web_test"}
 
 
 class PhoneAgent(Agent):
@@ -266,8 +281,11 @@ class PhoneAgent(Agent):
         cfg: Config | None = None,
         pipeline: str | None = None,
         recording: bool = False,
+        outbound: bool = False,
     ) -> None:
         self.lead = lead
+        # The agent placed this call (KAP-49): it opens by saying who it is and why it is calling.
+        self.outbound = outbound
         # The call's recording started: the opening line carries the consent notice.
         self.recording = recording
         self.language_rules = language_rules
@@ -308,7 +326,8 @@ class PhoneAgent(Agent):
                 self.snapshot, self.persona_name, self.identity = snapshot, persona, who
                 self.dispositions = dispositions_mod.for_snapshot(snapshot)
                 self.base_instructions = self._snapshot_instructions(step, paths)
-                self.opening = opening_line(lead, persona, recording, who)
+                opening = outbound_opening_line if outbound else opening_line
+                self.opening = opening(lead, persona, recording, who)
                 # Every path tool of the graph, registered once: tools never change mid-call (on Gemini
                 # Live a tool update reconnects the session). The engine refuses paths not valid here.
                 path_tools = [self._path_tool(p) for p in workflow.all_path_tools()] if workflow else []
@@ -352,7 +371,8 @@ class PhoneAgent(Agent):
             self._path_labels(paths),
             handoff_available=bool(HANDOFF_SIP_URI),
         )
-        return f"{text}\n\n{opening_instructions(self.lead, self.persona_name, self.recording, self.identity)}"
+        opening = outbound_opening_instructions if self.outbound else opening_instructions
+        return f"{text}\n\n{opening(self.lead, self.persona_name, self.recording, self.identity)}"
 
     @property
     def speaker(self) -> Identity:
@@ -569,9 +589,17 @@ class PhoneAgent(Agent):
 
 class SarvamPhoneAgent(PhoneAgent):
     def __init__(
-        self, lead: dict, cfg: Config | None = None, pipeline: str | None = None, recording: bool = False
+        self,
+        lead: dict,
+        cfg: Config | None = None,
+        pipeline: str | None = None,
+        recording: bool = False,
+        outbound: bool = False,
     ) -> None:
-        super().__init__(lead, language_rules=SARVAM_LANGUAGE_RULES, cfg=cfg, pipeline=pipeline, recording=recording)
+        super().__init__(
+            lead, language_rules=SARVAM_LANGUAGE_RULES, cfg=cfg, pipeline=pipeline, recording=recording,
+            outbound=outbound,
+        )
 
     @function_tool
     async def switch_language(self, ctx: RunContext, language_code: str) -> str:
@@ -600,6 +628,7 @@ def gemini_live_session(
     mood_on: bool = MOOD_ENABLED,
     voice: str | None = None,
     recording: bool = False,
+    outbound: bool = False,
 ) -> tuple[AgentSession, PhoneAgent]:
     from livekit.plugins import google
 
@@ -622,7 +651,7 @@ def gemini_live_session(
         gender = identity(cfg.snapshot).gender
         rules += "\n\n" + tone_guide(handoff_available=bool(HANDOFF_SIP_URI), gender=gender)
     return AgentSession(llm=llm), PhoneAgent(
-        lead, language_rules=rules, cfg=cfg, pipeline="gemini-live", recording=recording
+        lead, language_rules=rules, cfg=cfg, pipeline="gemini-live", recording=recording, outbound=outbound
     )
 
 
@@ -649,7 +678,7 @@ def elevenlabs_tts(voice: str | None = None):
 
 
 def cascaded_session(
-    proc: JobProcess, lead: dict, tts, cfg: Config = BUILTIN_CONFIG, recording: bool = False
+    proc: JobProcess, lead: dict, tts, cfg: Config = BUILTIN_CONFIG, recording: bool = False, outbound: bool = False
 ) -> tuple[AgentSession, PhoneAgent]:
     from livekit.plugins import openai, sarvam
     from livekit.plugins.turn_detector.multilingual import MultilingualModel
@@ -662,7 +691,7 @@ def cascaded_session(
         tts=tts,
         turn_handling={"turn_detection": MultilingualModel()},
     )
-    return session, SarvamPhoneAgent(lead, cfg, recording=recording)
+    return session, SarvamPhoneAgent(lead, cfg, recording=recording, outbound=outbound)
 
 
 def measure_response_gap(session: AgentSession, room: rtc.Room, vad, identity: str, gaps: ResponseGapTracker):
@@ -742,12 +771,56 @@ server = AgentServer(
 )
 
 
+async def place_call(ctx: JobContext, call: OutboundCall) -> Config | None:
+    """Load the calling agent's published config, then ring the number and wait for an answer, reporting each
+    step to the console. Returns the config once answered; None (and the job is shut down) otherwise. Nobody is
+    ever rung with the built-in agent: no published config means no call."""
+    base_url = dashboard_url()
+    api_key, api_secret = os.environ.get("LIVEKIT_API_KEY", ""), os.environ.get("LIVEKIT_API_SECRET", "")
+
+    async def report(status: str, **fields) -> dict | None:
+        return await report_attempt(base_url, call.attempt_id, status, api_key=api_key, api_secret=api_secret, **fields)
+
+    try:
+        cfg = await load_outbound_config(
+            call.attempt_id, call.agent_id, ctx.room.name, base_url=base_url, api_key=api_key, api_secret=api_secret
+        )
+    except Exception:  # load_outbound_config never raises; belt and braces
+        logger.warning("outbound config load failed", exc_info=True)
+        cfg = BUILTIN_CONFIG
+    if cfg.source not in ("console", "cache") or not isinstance(cfg.snapshot, dict):
+        logger.warning("no published agent for the outbound call; not dialling", extra={"source": cfg.source})
+        await report("failed", error="The agent's published version couldn't be loaded.")
+        ctx.shutdown(reason="outbound call: no agent config")
+        return None
+    # Dial only once the console confirms the call is still wanted: not hung up or given up on meanwhile, and
+    # reachable (with the console down nobody could follow or stop the call).
+    answer = await report("dialing")
+    if answer is None or not answer.get("changed"):
+        logger.warning("outbound call no longer wanted or console unreachable; not dialling",
+                       extra={"attempt": call.attempt_id, "answer": answer})
+        ctx.shutdown(reason="outbound call: not confirmed")
+        return None
+    result = await dial(ctx.api.sip, ctx.room.name, call)
+    await report(result.status, sip_status_code=result.sip_status_code, sip_status=result.sip_status)
+    if result.status != "answered":
+        logger.info(
+            "outbound call not answered",
+            extra={"attempt": call.attempt_id, "status": result.status, "sip_status_code": result.sip_status_code},
+        )
+        ctx.shutdown(reason=f"outbound call: {result.status}")
+        return None
+    return cfg
+
+
 @server.rtc_session(agent_name=AGENT_NAME)
 async def entrypoint(ctx: JobContext) -> None:
     ctx.log_context_fields = {"room": ctx.room.name, "pipeline": PIPELINE}
     lead = lead_record(ctx.job.metadata)
     # Set for a console voice test (browser over WebRTC): the call runs that agent's draft.
     web_test_agent = web_test_agent_id(dispatch_metadata(ctx.job.metadata))
+    # Set when the console asked the agent to place a call (KAP-49): it dials the number itself.
+    outbound = outbound_call(dispatch_metadata(ctx.job.metadata))
     if PIPELINE not in ("sarvam", "elevenlabs", "gemini-live"):
         raise ValueError(f"unknown AGENT_PIPELINE {PIPELINE!r}")
 
@@ -837,14 +910,24 @@ async def entrypoint(ctx: JobContext) -> None:
 
     ctx.add_shutdown_callback(send_call_report)
 
+    if outbound is not None:
+        # Kept apart from `cfg` until answered: the shutdown report reads `cfg`, which must never be None.
+        placed = await place_call(ctx, outbound)
+        if placed is None:
+            return
+        cfg = placed
+
     # The called number picks the published agent; the fetch fits in the greeting gate's listening window.
     caller = await ctx.wait_for_participant(
-        kind=[rtc.ParticipantKind.PARTICIPANT_KIND_SIP, rtc.ParticipantKind.PARTICIPANT_KIND_STANDARD]
+        identity=outbound.identity if outbound is not None else None,
+        kind=[rtc.ParticipantKind.PARTICIPANT_KIND_SIP, rtc.ParticipantKind.PARTICIPANT_KIND_STANDARD],
     )
     phone = caller.attributes.get("sip.phoneNumber")
     called = caller.attributes.get("sip.trunkPhoneNumber", "")
     try:
-        if web_test_agent is not None:
+        if outbound is not None:
+            pass  # loaded before dialling
+        elif web_test_agent is not None:
             cfg = await load_draft_config(
                 web_test_agent,
                 ctx.room.name,
@@ -879,13 +962,13 @@ async def entrypoint(ctx: JobContext) -> None:
     chosen = cfg.snapshot.get("voice_id") if isinstance(cfg.snapshot, dict) else None
     if PIPELINE == "sarvam":
         voice = voices.resolve(PIPELINE, chosen, os.getenv("TTS_SPEAKER", "priya"))
-        session, agent = cascaded_session(ctx.proc, lead, sarvam_tts(voice), cfg, recorded)
+        session, agent = cascaded_session(ctx.proc, lead, sarvam_tts(voice), cfg, recorded, outbound is not None)
     elif PIPELINE == "elevenlabs":
         voice = voices.resolve(PIPELINE, chosen, os.getenv("ELEVENLABS_VOICE_ID", "EXAVITQu4vr4xnSDxMaL"))
-        session, agent = cascaded_session(ctx.proc, lead, elevenlabs_tts(voice), cfg, recorded)
+        session, agent = cascaded_session(ctx.proc, lead, elevenlabs_tts(voice), cfg, recorded, outbound is not None)
     else:
         voice = voices.resolve(PIPELINE, chosen, os.getenv("GEMINI_VOICE", "Kore"))
-        session, agent = gemini_live_session(lead, cfg, mood_on, voice, recorded)
+        session, agent = gemini_live_session(lead, cfg, mood_on, voice, recorded, outbound is not None)
     agent.caller_identity = caller.identity
     agent.emit = sink.add
     agent.opening_guard = True
@@ -902,7 +985,8 @@ async def entrypoint(ctx: JobContext) -> None:
         sink.add("step_entered", {"step_id": agent.workflow.current.id, "step_name": agent.workflow.current.name})
 
     watcher = DeadAirWatcher(dead_air_config(settings))
-    gate = GreetingGate()
+    # The agent placed an outbound call, so it speaks first: just long enough for a "hello?" as they pick up.
+    gate = GreetingGate(wait_s=0.4, gap_s=0.6, max_s=2.5) if outbound is not None else GreetingGate()
     background_tasks: set[asyncio.Task] = set()
     agent_state = "initializing"
     classifier = make_classifier(PIPELINE) if mood_on else None
@@ -1061,6 +1145,7 @@ async def entrypoint(ctx: JobContext) -> None:
             "called": called,
             "lead_id": lead.get("lead_id"),
             "web_test_agent": web_test_agent,
+            "outbound_attempt": outbound.attempt_id if outbound is not None else None,
             "config": cfg.source,
             "version_id": cfg.version_id,
             "recording": recording.egress_id if recording is not None else None,

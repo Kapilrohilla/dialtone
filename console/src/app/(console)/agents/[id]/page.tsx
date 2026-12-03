@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
+import { CallDock } from "@/components/outbound/CallDock";
+import { CallNowDialog } from "@/components/outbound/CallNowDialog";
 import { Simulator } from "@/components/sim/Simulator";
 import { useVoiceTest } from "@/components/sim/VoiceTest";
 import { TopBar, type Crumb } from "@/components/shell/TopBar";
@@ -10,7 +12,7 @@ import { Button, Chip, StateBlock, useToast } from "@/components/ui";
 import { ApiError } from "@/lib/api";
 import { useAgent, useAgents, useExpressions, useMe, useVoices } from "@/lib/queries";
 import { canEdit } from "@/lib/roles";
-import type { Agent } from "@/lib/types";
+import type { Agent, CallAttempt } from "@/lib/types";
 import { PublishDialog } from "../_components/PublishDialog";
 import { NameCrumb } from "./_components/NameCrumb";
 import { genderMismatch, spokenVoice } from "./_components/personality";
@@ -69,6 +71,9 @@ function AgentEditor({ agent, editable, onReload }: { agent: Agent; editable: bo
   const toast = useToast();
   const [publishing, setPublishing] = useState(false);
   const [testing, setTesting] = useState(false);
+  // Call now (KAP-49): the dialog, prefilled on Try again, then the dock for the placed call.
+  const [calling, setCalling] = useState<{ phone: string; name: string } | null>(null);
+  const [placed, setPlaced] = useState<CallAttempt | null>(null);
   const voice = useVoiceTest();
   const { data: voices } = useVoices();
   const genderWarning = genderMismatch(agent.personality.self_gender, spokenVoice(agent, voices?.voices));
@@ -137,6 +142,9 @@ function AgentEditor({ agent, editable, onReload }: { agent: Agent; editable: bo
               <Button onClick={voiceTest} title="Talk to the draft through your microphone; no phone call">
                 Voice test
               </Button>
+              <Button onClick={() => setCalling({ phone: "", name: "" })} title="The published agent rings a phone number">
+                Call now
+              </Button>
             </>
           ) : undefined
         }
@@ -189,6 +197,28 @@ function AgentEditor({ agent, editable, onReload }: { agent: Agent; editable: bo
         <PublishDialog agent={publishing ? agent : null} liveAgent={live} warning={genderWarning} onClose={() => setPublishing(false)} />
       )}
       {testing && <Simulator kind="agent" id={agent.id} customExpressions={saves.custom} onClose={() => setTesting(false)} />}
+      {calling && (
+        <CallNowDialog
+          agent={{ id: agent.id, name: agent.name, status: agent.status, company: agent.settings.company_name ?? "", phone_number: agent.phone_number }}
+          initial={calling}
+          onClose={() => setCalling(null)}
+          onPlaced={(attempt) => {
+            setCalling(null);
+            setPlaced(attempt);
+          }}
+        />
+      )}
+      {placed && (
+        <CallDock
+          key={placed.id}
+          placed={placed}
+          onClose={() => setPlaced(null)}
+          onRetry={(a) => {
+            setPlaced(null);
+            setCalling({ phone: a.phone, name: a.name });
+          }}
+        />
+      )}
     </>
   );
 }

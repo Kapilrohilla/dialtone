@@ -51,3 +51,4 @@
 .dialogText { margin: 0; color: var(--ink-2); font-size: 15px; }
 .empty { padding: var(--gutter); }
 .pair { display: contents; }
+.directionFilter { margin: 0 0 8px; }

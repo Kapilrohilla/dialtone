@@ -116,3 +116,4 @@
 .changeHint { margin: -8px 0 0; color: var(--muted); font-size: 14px; }
 .changeError { color: var(--bad); font-size: 14px; }
 .changeError p { margin: 0; }
+.direction { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-2); white-space: nowrap; }

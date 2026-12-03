@@ -15,6 +15,7 @@ from django.views.decorators.http import require_GET, require_POST
 from livekit import api
 from livekit.protocol.models import ParticipantInfo
 
+from outbound.models import room_attempt_id
 from runtime.auth import REPORT_IDENTITY, verify_agent
 
 from .livekit_state import fetch_livekit_state
@@ -73,10 +74,12 @@ def webhook(request):
         p = event.participant
         if p.kind == ParticipantInfo.Kind.SIP:
             a = p.attributes
+            # An outbound call's SIP participant joins as soon as it is dialled, before anyone answers; its
+            # answer time comes from the agent (runtime attempt report).
             Call.record_first(
                 room,
                 started_at=ts,
-                answered_at=ts,
+                answered_at=None if room_attempt_id(room) is not None else ts,
                 caller=a.get("sip.phoneNumber"),
                 called=a.get("sip.trunkPhoneNumber"),
                 sip_call_id=a.get("sip.callID"),
@@ -85,7 +88,9 @@ def webhook(request):
             Call.record_first(room, started_at=ts, agent_joined_at=ts)
     elif event.event == "room_finished":
         reason = api.RoomEndReason.Name(event.room_end_reason).removeprefix("ROOM_END_").lower()
-        Call.mark_ended(room, ts, reason)
+        call = Call.mark_ended(room, ts, reason)
+        if call.attempt_id is not None:
+            call.attempt.room_ended(ts)
 
     return HttpResponse("ok")
 

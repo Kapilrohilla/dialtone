@@ -45,7 +45,16 @@ def assign_unassigned_calls() -> int:
 class Call(models.Model):
     """One LiveKit room, recorded from webhooks."""
 
+    INBOUND, OUTBOUND = "inbound", "outbound"
+    DIRECTIONS = [(INBOUND, "Inbound"), (OUTBOUND, "Outbound")]
+
     room = models.CharField(max_length=255, unique=True)
+    # Outbound calls (KAP-49): `caller` is the person called and `called` the caller ID we called from, so the
+    # person is always in `caller`.
+    direction = models.CharField(max_length=8, choices=DIRECTIONS, default=INBOUND, db_index=True)
+    attempt = models.OneToOneField(
+        "outbound.CallAttempt", null=True, blank=True, on_delete=models.SET_NULL, related_name="call"
+    )
     started_at = models.DateTimeField(null=True, blank=True)
     answered_at = models.DateTimeField(null=True, blank=True)
     ended_at = models.DateTimeField(null=True, blank=True)

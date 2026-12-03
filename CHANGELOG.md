@@ -9,6 +9,23 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Outbound calling, phase 1 (KAP-49)**: agents can place calls. In **Settings → Phone numbers**, owners and
+  admins set up an outbound SIP trunk per number (SIP address, transport, credentials, max calls at once, caller ID
+  series 1600/140), saved as a LiveKit outbound trunk, and **Send a test call** through it. **Call now** on the agent
+  page rings a number with the published agent: phone, name, why you're calling and lead details go to the agent as
+  the lead record, and a call dock follows it (Dialing, Ringing, Answered, then how it ended, with Hang up and Try
+  again). The agent is dispatched to room `out-<attempt id>`, loads the published version by agent id, dials with
+  `CreateSIPParticipant(wait_until_answered=True)`, reports busy (486/600/603), no answer (408/480/487) and failed
+  calls with their SIP status, then speaks first: who it is, the company, why it's calling and the recording notice.
+  Calls have a direction: **Call history** has a Direction column and an All/Inbound/Outbound filter, Live calls
+  shows and filters it, and the call detail shows the number called from and how an unanswered call ended. Calls
+  are only placed between 09:00 and 21:00 India time (`OUTBOUND_CALLING_START`/`OUTBOUND_CALLING_END` can narrow
+  it). API: `/api/outbound-trunks`, `/api/outbound-trunks/{id}`, `/api/outbound-trunks/{id}/test-call`,
+  `POST /api/calls/outbound`, `GET /api/calls/outbound/{id}`, `POST /api/calls/outbound/{id}/hang-up`; agent runtime
+  `POST /api/runtime/attempts/{id}` and `GET /api/runtime/config?attempt=&agent=&room=`. `GET /api/calls` and the CSV
+  export take `direction`; rows have `direction` and the CSV a Direction column at the end. See the Outbound calling
+  guide. `docs/openapi.json` is regenerated (it also picks up the webhooks and knowledge endpoints).
+
 - **Knowledge base table and several FAQs**: **Knowledge base** is now a table of documents and FAQs with their
   type, the agents that use them, size and last edit; search, filter by type and use, sort and page it, and open
   an item on its own page (`/knowledge/{id}`), with the agents that quote it and its details beside it. **New**

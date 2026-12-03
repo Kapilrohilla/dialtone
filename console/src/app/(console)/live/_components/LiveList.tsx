@@ -24,7 +24,10 @@ export function LiveList({ calls, selected, now, onSelect }: LiveListProps) {
         <button key={call.room} type="button" className={styles.row} aria-current={call.room === selected} onClick={() => onSelect(call.room)}>
           <span className={`${styles.phone} mono`}>{formatPhone(call.caller)}</span>
           <span className={`${styles.time} mono`}>{formatElapsed(call.started_at, now)}</span>
-          <span className={styles.city}>{call.city || "—"}</span>
+          <span className={styles.city}>
+            {call.direction === "outbound" ? "Outbound" : "Inbound"}
+            {call.city ? `, ${call.city}` : ""}
+          </span>
           <MoodChip mood={call.mood} />
         </button>
       ))}

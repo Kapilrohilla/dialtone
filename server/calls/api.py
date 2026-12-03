@@ -23,6 +23,8 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from outbound.api import trunk_data
+from outbound.models import OutboundTrunk
 from voiceagents.models import Agent
 from workspaces.permissions import CanEdit, IsMember, workspace_for
 
@@ -128,6 +130,10 @@ def filtered_calls(request):
             disposition_code=normalise(disposition))
     if agent := p.get("agent", "").strip():
         qs = qs.filter(agent_version__agent_id=_int(agent, "agent"))
+    if direction := p.get("direction", "").strip():
+        if direction not in (Call.INBOUND, Call.OUTBOUND):
+            raise ValidationError({"direction": ["Choose inbound or outbound."]})
+        qs = qs.filter(direction=direction)
     if mood := p.get("mood", "").strip():
         qs = qs.filter(report__final_mood__iexact=mood)
     if city := p.get("city", "").strip():
@@ -252,8 +258,9 @@ def csv_cell(value):
 
 
 class CallExportView(_Base):
+    # Direction (KAP-49) goes last so existing columns keep their places in saved imports.
     HEADERS = ["When", "Caller", "Agent", "Outcome", "Disposition code", "Disposition", "Disposition set by",
-               "Disposition fields", "Mood", "Duration", "Summary", "Score"]
+               "Disposition fields", "Mood", "Duration", "Summary", "Score", "Direction"]
 
     def get(self, request):
         qs = filtered_calls(request)[:CSV_MAX_ROWS]
@@ -270,7 +277,7 @@ class CallExportView(_Base):
                 when, row["caller"], row["agent_name"] or "", row["outcome"], call.disposition_code,
                 call.disposition_name, SOURCE_LABELS.get(call.disposition_source, ""), fields, row["mood"],
                 "" if duration is None else duration, row["summary"],
-                "" if row["audit_score"] is None else row["audit_score"],
+                "" if row["audit_score"] is None else row["audit_score"], call.get_direction_display(),
             )])
         response = HttpResponse(buf.getvalue().encode("utf-8"), content_type="text/csv; charset=utf-8")
         response["Content-Disposition"] = 'attachment; filename="calls.csv"'
@@ -419,8 +426,14 @@ def _step_path(events) -> list[str]:
 
 class LiveListView(_Base):
     def get(self, request):
+        direction = request.query_params.get("direction", "").strip()
+        if direction and direction not in (Call.INBOUND, Call.OUTBOUND):
+            raise ValidationError({"direction": ["Choose inbound or outbound."]})
         rooms = [r for r in livekit().get("live") or [] if isinstance(r, dict) and r.get("room")]
-        calls = {c.room: c for c in calls_of(request).filter(room__in=[r["room"] for r in rooms])}
+        mine = calls_of(request).filter(room__in=[r["room"] for r in rooms])
+        if direction:
+            mine = mine.filter(direction=direction)
+        calls = {c.room: c for c in mine}
         events: dict[int, list] = {c.id: [] for c in calls.values()}
         for e in CallEvent.objects.filter(call_id__in=list(events)).order_by("call_id", "seq"):
             events[e.call_id].append(e)
@@ -436,6 +449,7 @@ class LiveListView(_Base):
                 started = datetime.fromtimestamp(r["created_at"], tz=IST)
             out.append({
                 "room": call.room,
+                "direction": call.direction,
                 "caller": call.caller or _text(sip.get("phone")),
                 "city": _latest_city(evs),
                 "started_at": started,
@@ -504,6 +518,8 @@ class PhoneNumbersView(_Base):
         )
         theirs = list(Agent.objects.exclude(workspace=workspace).exclude(phone_number="")
                       .values_list("phone_number", flat=True))
+        outbound = list(OutboundTrunk.objects.filter(workspace=workspace))
+        matched = set()
         out = []
         for trunk in livekit().get("trunks") or []:
             if not isinstance(trunk, dict):
@@ -512,5 +528,15 @@ class PhoneNumbersView(_Base):
                 name = next((n for n, phone in ours if same_number(phone, number)), None)
                 if name is None and any(same_number(phone, number) for phone in theirs):
                     continue  # another workspace's number
-                out.append({"number": number, "trunk_name": _text(trunk.get("name")), "agent_name": name})
+                trunk_out = next((t for t in outbound if same_number(t.phone_number, number)), None)
+                if trunk_out is not None:
+                    matched.add(trunk_out.id)
+                out.append({"number": number, "trunk_name": _text(trunk.get("name")), "agent_name": name,
+                            "inbound": True, "outbound": trunk_data(trunk_out) if trunk_out else None})
+        # Numbers that only place calls (no inbound trunk).
+        for t in outbound:
+            if t.id not in matched:
+                name = next((n for n, phone in ours if same_number(phone, t.phone_number)), None)
+                out.append({"number": t.phone_number, "trunk_name": t.name, "agent_name": name,
+                            "inbound": False, "outbound": trunk_data(t)})
         return Response(out)

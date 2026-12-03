@@ -15,7 +15,7 @@ import { Filters } from "./_components/Filters";
 import styles from "./calls.module.css";
 
 const DEFAULT_TZ = "Asia/Kolkata";
-const TEXT_FILTERS = ["q", "outcome", "disposition", "agent", "mood", "city", "score_min", "score_max"] as const;
+const TEXT_FILTERS = ["q", "outcome", "disposition", "agent", "direction", "mood", "city", "score_min", "score_max"] as const;
 
 export default function CallsPage() {
   // useSearchParams needs a Suspense boundary for the static build.
@@ -42,6 +42,7 @@ function Calls() {
     outcome: params.get("outcome") ?? "",
     disposition: params.get("disposition") ?? "",
     agent: params.get("agent") ?? "",
+    direction: params.get("direction") ?? "",
     mood: params.get("mood") ?? "",
     city: params.get("city") ?? "",
     score_min: params.get("score_min") ?? "",
