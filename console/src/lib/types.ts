@@ -323,6 +323,8 @@ export type DispositionChangeInput = { code: string; note: string; fields: Recor
 
 export type CallRow = {
   room: string;
+  /** Missing from older servers: then inbound. */
+  direction?: CallDirection;
   started_at: string | null;
   caller: string;
   agent_name: string | null;
@@ -368,6 +370,8 @@ export type CallDetail = CallRow & {
   disposition_history?: DispositionChange[];
   /** The call's agent's list; null when it had none (the disposition can't be changed). */
   disposition_options?: { list_name: string; items: DispositionItem[] } | null;
+  /** How an outbound call's dial went; null for inbound calls. Missing from older servers. */
+  attempt?: { id: number; status: AttemptStatus; sip_status_code: number | null; sip_status: string; error: string; from_number: string } | null;
 };
 
 export type GapStats = { avg_ms?: number; p50_ms?: number; p95_ms?: number; max_ms?: number };
@@ -458,6 +462,8 @@ export type CallPage = { results: CallRow[]; count: number; page: number; pages:
 
 export type LiveCall = {
   room: string;
+  /** Missing from older servers: then inbound. */
+  direction?: CallDirection;
   caller: string;
   city: string;
   started_at: string | null;
@@ -478,7 +484,78 @@ export type Dashboard = {
   live_agent: { id: number; name: string; phone_number: string } | null;
 };
 
-export type PhoneNumber = { number: string; trunk_name: string; agent_name: string | null };
+export type PhoneNumber = {
+  number: string;
+  trunk_name: string;
+  agent_name: string | null;
+  /** Answers calls (on an inbound trunk). Missing from older servers: then true. */
+  inbound?: boolean;
+  /** The number's outbound trunk; null: it can't place calls. Missing from older servers. */
+  outbound?: OutboundTrunk | null;
+};
+
+// server/outbound (KAP-49)
+export type TrunkTransport = "auto" | "udp" | "tcp" | "tls";
+/** Indian caller ID series: 140 for promotional calls, 1600 for transactional/service calls. */
+export type NumberSeries = "regular" | "1600" | "140";
+
+export type OutboundTrunk = {
+  id: number;
+  phone_number: string;
+  name: string;
+  address: string;
+  transport: TrunkTransport;
+  auth_username: string;
+  /** The password is never sent back; this says whether one is saved. */
+  has_password: boolean;
+  max_channels: number;
+  number_series: NumberSeries;
+  /** Calls placed through it now. */
+  active_calls: number;
+  last_test: { at: string; ok: boolean | null; detail: string } | null;
+  updated_at: string;
+};
+
+/** POST/PATCH /api/outbound-trunks. A blank password on edit keeps the saved one. */
+export type OutboundTrunkInput = {
+  phone_number: string;
+  name: string;
+  address: string;
+  transport: TrunkTransport;
+  auth_username: string;
+  auth_password: string;
+  max_channels: number;
+  number_series: NumberSeries;
+};
+
+export type TrunkTestResult = { ok: boolean; sip_status_code: number | null; detail: string; trunk: OutboundTrunk };
+
+export type CallDirection = "inbound" | "outbound";
+export type AttemptStatus = "queued" | "dialing" | "answered" | "completed" | "busy" | "no_answer" | "failed" | "canceled";
+
+/** One call the agent placed (POST /api/calls/outbound, GET /api/calls/outbound/:id). */
+export type CallAttempt = {
+  id: number;
+  room: string;
+  phone: string;
+  name: string;
+  from_number: string;
+  agent_id: number;
+  status: AttemptStatus;
+  /** While dialing, the carrier's progress when known: "dialing" or "ringing". */
+  progress: string | null;
+  sip_status_code: number | null;
+  sip_status: string;
+  error: string;
+  created_at: string;
+  dialed_at: string | null;
+  answered_at: string | null;
+  ended_at: string | null;
+  /** The Call history row for this call. */
+  call_room: string | null;
+};
+
+export type PlaceCallInput = { phone: string; name?: string; lead?: Record<string, string>; trunk_id?: number; agent_id?: number };
 
 // agent/simulate.py Simulation.response
 /** A browser voice test of an agent's draft: where to connect and a LiveKit token for a fresh room. */

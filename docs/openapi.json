@@ -940,6 +940,81 @@
                 }
             }
         },
+        "/api/calls/outbound": {
+            "post": {
+                "operationId": "calls_outbound_create",
+                "description": "Place one call: the published agent rings `phone` through an outbound trunk.",
+                "tags": [
+                    "calls"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "No response body"
+                    }
+                }
+            }
+        },
+        "/api/calls/outbound/{id}": {
+            "get": {
+                "operationId": "calls_outbound_retrieve",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "calls"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "No response body"
+                    }
+                }
+            }
+        },
+        "/api/calls/outbound/{id}/hang-up": {
+            "post": {
+                "operationId": "calls_outbound_hang_up_create",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "calls"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "No response body"
+                    }
+                }
+            }
+        },
         "/api/dashboard": {
             "get": {
                 "operationId": "dashboard_retrieve",
@@ -1291,6 +1366,7 @@
         "/api/knowledge": {
             "get": {
                 "operationId": "knowledge_retrieve",
+                "description": "Documents and FAQs together, newest edit first.",
                 "tags": [
                     "knowledge"
                 ],
@@ -1307,6 +1383,7 @@
             },
             "post": {
                 "operationId": "knowledge_create",
+                "description": "A new document (`kind` \"doc\", the default, with a title) or an empty FAQ (`kind` \"faq\"; the title\ndefaults to \"FAQ\", \"FAQ 2\"…).",
                 "tags": [
                     "knowledge"
                 ],
@@ -1377,7 +1454,7 @@
             },
             "delete": {
                 "operationId": "knowledge_destroy",
-                "description": "Remove a document from the console and from every agent that links it.\n\nPublished agents keep quoting it until they are published again (their snapshot holds the text).\nA workflow step that answers from it would be left pointing at nothing, so that is refused. The row\nand its revisions stay in the database, archived.",
+                "description": "Remove a document or FAQ from the console and from every agent that links it.\n\nPublished agents keep quoting it until they are published again (their snapshot holds the text).\nA workflow step that answers from it would be left pointing at nothing, so that is refused. The row\nand its revisions stay in the database, archived.",
                 "parameters": [
                     {
                         "in": "path",
@@ -1398,6 +1475,117 @@
                 ],
                 "responses": {
                     "204": {
+                        "description": "No response body"
+                    }
+                }
+            }
+        },
+        "/api/knowledge/{id}/agents": {
+            "put": {
+                "operationId": "knowledge_agents_update",
+                "description": "Set which agents quote this document or FAQ: {\"agents\": [ids]}. Archived agents keep their links. Like\na change on the agent's page, callers hear it once that agent is published again.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "knowledge"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "No response body"
+                    }
+                }
+            }
+        },
+        "/api/knowledge/{id}/faq": {
+            "get": {
+                "operationId": "knowledge_faq_retrieve",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "knowledge"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "No response body"
+                    }
+                }
+            },
+            "post": {
+                "operationId": "knowledge_faq_create",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "knowledge"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "No response body"
+                    }
+                }
+            }
+        },
+        "/api/knowledge/{id}/faq/import": {
+            "post": {
+                "operationId": "knowledge_faq_import_create",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "knowledge"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
                         "description": "No response body"
                     }
                 }
@@ -1467,40 +1655,6 @@
                 }
             }
         },
-        "/api/knowledge/faq": {
-            "get": {
-                "operationId": "knowledge_faq_retrieve",
-                "tags": [
-                    "knowledge"
-                ],
-                "security": [
-                    {
-                        "cookieAuth": []
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "No response body"
-                    }
-                }
-            },
-            "post": {
-                "operationId": "knowledge_faq_create",
-                "tags": [
-                    "knowledge"
-                ],
-                "security": [
-                    {
-                        "cookieAuth": []
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "No response body"
-                    }
-                }
-            }
-        },
         "/api/knowledge/faq/{id}": {
             "patch": {
                 "operationId": "knowledge_faq_partial_update",
@@ -1550,24 +1704,6 @@
                 ],
                 "responses": {
                     "204": {
-                        "description": "No response body"
-                    }
-                }
-            }
-        },
-        "/api/knowledge/faq/import": {
-            "post": {
-                "operationId": "knowledge_faq_import_create",
-                "tags": [
-                    "knowledge"
-                ],
-                "security": [
-                    {
-                        "cookieAuth": []
-                    }
-                ],
-                "responses": {
-                    "200": {
                         "description": "No response body"
                     }
                 }
@@ -1707,6 +1843,149 @@
                 "operationId": "me_password_create",
                 "tags": [
                     "me"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "No response body"
+                    }
+                }
+            }
+        },
+        "/api/outbound-trunks": {
+            "get": {
+                "operationId": "outbound_trunks_retrieve",
+                "tags": [
+                    "outbound-trunks"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "No response body"
+                    }
+                }
+            },
+            "post": {
+                "operationId": "outbound_trunks_create",
+                "tags": [
+                    "outbound-trunks"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "No response body"
+                    }
+                }
+            }
+        },
+        "/api/outbound-trunks/{id}": {
+            "get": {
+                "operationId": "outbound_trunks_retrieve_2",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "outbound-trunks"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "No response body"
+                    }
+                }
+            },
+            "patch": {
+                "operationId": "outbound_trunks_partial_update",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "outbound-trunks"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "No response body"
+                    }
+                }
+            },
+            "delete": {
+                "operationId": "outbound_trunks_destroy",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "outbound-trunks"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No response body"
+                    }
+                }
+            }
+        },
+        "/api/outbound-trunks/{id}/test-call": {
+            "post": {
+                "operationId": "outbound_trunks_test_call_create",
+                "description": "Ring a number through the trunk (no agent) to check the carrier accepts our calls.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "outbound-trunks"
                 ],
                 "security": [
                     {
@@ -2075,6 +2354,276 @@
                 "operationId": "voices_retrieve",
                 "tags": [
                     "voices"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "No response body"
+                    }
+                }
+            }
+        },
+        "/api/webhooks/deliveries": {
+            "get": {
+                "operationId": "webhooks_deliveries_retrieve",
+                "tags": [
+                    "webhooks"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "No response body"
+                    }
+                }
+            }
+        },
+        "/api/webhooks/deliveries/{id}": {
+            "get": {
+                "operationId": "webhooks_deliveries_retrieve_2",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "webhooks"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "No response body"
+                    }
+                }
+            }
+        },
+        "/api/webhooks/deliveries/{id}/resend": {
+            "get": {
+                "operationId": "webhooks_deliveries_resend_retrieve",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "webhooks"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "No response body"
+                    }
+                }
+            },
+            "post": {
+                "operationId": "webhooks_deliveries_resend_create",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "webhooks"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "No response body"
+                    }
+                }
+            }
+        },
+        "/api/webhooks/endpoints": {
+            "get": {
+                "operationId": "webhooks_endpoints_retrieve",
+                "tags": [
+                    "webhooks"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "No response body"
+                    }
+                }
+            },
+            "post": {
+                "operationId": "webhooks_endpoints_create",
+                "tags": [
+                    "webhooks"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "No response body"
+                    }
+                }
+            }
+        },
+        "/api/webhooks/endpoints/{id}": {
+            "get": {
+                "operationId": "webhooks_endpoints_retrieve_2",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "webhooks"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "No response body"
+                    }
+                }
+            },
+            "patch": {
+                "operationId": "webhooks_endpoints_partial_update",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "webhooks"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "No response body"
+                    }
+                }
+            },
+            "delete": {
+                "operationId": "webhooks_endpoints_destroy",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "webhooks"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No response body"
+                    }
+                }
+            }
+        },
+        "/api/webhooks/endpoints/{id}/rotate-secret": {
+            "post": {
+                "operationId": "webhooks_endpoints_rotate_secret_create",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "webhooks"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "No response body"
+                    }
+                }
+            }
+        },
+        "/api/webhooks/endpoints/{id}/test": {
+            "post": {
+                "operationId": "webhooks_endpoints_test_create",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "webhooks"
                 ],
                 "security": [
                     {

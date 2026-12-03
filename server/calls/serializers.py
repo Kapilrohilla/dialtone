@@ -107,6 +107,7 @@ def call_row(call) -> dict:
     rec = recording_of(call)
     return {
         "room": call.room,
+        "direction": call.direction,
         "started_at": call.started_at,
         "caller": call.caller,
         "agent_name": agent_name(call),
@@ -201,7 +202,17 @@ def call_detail(call, events) -> dict:
         "response_gap": response_gap_of(report),
         **recording_fields(call),
         **disposition_fields(call),
+        "attempt": attempt_fields(call),
     }
+
+
+def attempt_fields(call) -> dict | None:
+    """How an outbound call's dial went (KAP-49); None for inbound calls."""
+    attempt = call.attempt if call.attempt_id else None
+    if attempt is None:
+        return None
+    return {"id": attempt.id, "status": attempt.status, "sip_status_code": attempt.sip_status_code,
+            "sip_status": attempt.sip_status, "error": attempt.error, "from_number": attempt.from_number}
 
 
 def _person(user) -> str | None:

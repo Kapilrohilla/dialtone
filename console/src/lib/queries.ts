@@ -66,6 +66,12 @@ import type {
   WebhookEndpoint,
   WebhookEndpointInput,
   WebhookEndpointList,
+  AttemptStatus,
+  CallAttempt,
+  OutboundTrunk,
+  OutboundTrunkInput,
+  PlaceCallInput,
+  TrunkTestResult,
 } from "@/lib/types";
 
 // Query keys and hooks live here, one commented section per area. Later tasks add their own sections below.
@@ -212,6 +218,7 @@ export const liveKey = ["live"] as const;
 export function useLiveCalls(refetchMs: number, { signInRedirect = true }: { signInRedirect?: boolean } = {}) {
   return useQuery({
     queryKey: liveKey,
+    // Every call: the direction filter is applied on screen, so the sidebar count and the list share one poll.
     queryFn: () => apiFetch<LiveCall[]>("/api/live", { signInRedirect }),
     refetchInterval: refetchMs || false,
   });
@@ -247,6 +254,8 @@ export type CallFilters = {
   /** A disposition code, or "none" for calls without one. */
   disposition?: string;
   agent?: string;
+  /** "inbound" or "outbound". */
+  direction?: string;
   mood?: string;
   city?: string;
   from?: string;
@@ -257,7 +266,7 @@ export type CallFilters = {
   page?: number;
 };
 
-const FILTER_ORDER = ["q", "outcome", "disposition", "agent", "mood", "city", "from", "to", "score_min", "score_max", "page"] as const;
+const FILTER_ORDER = ["q", "direction", "outcome", "disposition", "agent", "mood", "city", "from", "to", "score_min", "score_max", "page"] as const;
 
 /** The filters as a query string (no leading "?"), empty ones left out. Shared by the list, the CSV link and the page URL. */
 export function callsQuery(filters: CallFilters): string {
@@ -971,8 +980,85 @@ export function useSetRole() {
 
 // ---- numbers ----
 
+export const phoneNumbersKey = ["phone-numbers"] as const;
+export const outboundTrunksKey = ["outbound-trunks"] as const;
+
 export function usePhoneNumbers() {
-  return useQuery({ queryKey: ["phone-numbers"], queryFn: () => apiFetch<PhoneNumber[]>("/api/phone-numbers") });
+  return useQuery({ queryKey: phoneNumbersKey, queryFn: () => apiFetch<PhoneNumber[]>("/api/phone-numbers") });
+}
+
+// ---- outbound calls (KAP-49) ----
+
+/** The workspace's outbound numbers (any member may read; owners and admins change them). */
+export function useOutboundTrunks({ enabled = true }: { enabled?: boolean } = {}) {
+  return useQuery({ queryKey: outboundTrunksKey, queryFn: () => apiFetch<OutboundTrunk[]>("/api/outbound-trunks"), enabled });
+}
+
+function useTrunkInvalidate() {
+  const qc = useQueryClient();
+  return () => Promise.all([qc.invalidateQueries({ queryKey: outboundTrunksKey }), qc.invalidateQueries({ queryKey: phoneNumbersKey })]);
+}
+
+/** Adds (no id) or changes an outbound trunk. Field errors stay on the error for the slide-over. */
+export function useSaveTrunk() {
+  const invalidate = useTrunkInvalidate();
+  return useMutation({
+    mutationFn: ({ id, ...body }: Partial<OutboundTrunkInput> & { id?: number }) =>
+      apiFetch<OutboundTrunk>(id ? `/api/outbound-trunks/${id}` : "/api/outbound-trunks", { method: id ? "PATCH" : "POST", json: body }),
+    onSuccess: invalidate,
+  });
+}
+
+export function useDeleteTrunk() {
+  const invalidate = useTrunkInvalidate();
+  const toast = useToast();
+  return useMutation({
+    mutationFn: (id: number) => apiFetch<unknown>(`/api/outbound-trunks/${id}`, { method: "DELETE" }),
+    onSuccess: () => {
+      toast.show("Outbound calling turned off for this number.", "ok");
+      return invalidate();
+    },
+    onError: (e) => toast.show(e instanceof ApiError ? e.detail : "Could not remove the trunk.", "bad"),
+  });
+}
+
+/** Rings a number through the trunk, with no agent, to check the carrier accepts our calls. */
+export function useTestTrunk() {
+  const invalidate = useTrunkInvalidate();
+  return useMutation({
+    mutationFn: ({ id, phone }: { id: number; phone: string }) =>
+      apiFetch<TrunkTestResult>(`/api/outbound-trunks/${id}/test-call`, { method: "POST", json: { phone } }),
+    onSuccess: invalidate,
+  });
+}
+
+/** Has the published agent call a number. Errors (validation, not published, outside hours) stay on the error. */
+export function usePlaceCall() {
+  return useMutation({ mutationFn: (body: PlaceCallInput) => apiFetch<CallAttempt>("/api/calls/outbound", { method: "POST", json: body }) });
+}
+
+const ATTEMPT_POLL_MS = 1_500;
+const FINAL_ATTEMPT: AttemptStatus[] = ["completed", "busy", "no_answer", "failed", "canceled"];
+export const isFinalAttempt = (status: AttemptStatus) => FINAL_ATTEMPT.includes(status);
+
+/** A placed call, polled until it ends. */
+export function useCallAttempt(id: number | null) {
+  return useQuery({
+    queryKey: ["call-attempt", id],
+    queryFn: () => apiFetch<CallAttempt>(`/api/calls/outbound/${id}`, { signInRedirect: false }),
+    enabled: id !== null,
+    refetchInterval: (q) => (q.state.data && isFinalAttempt(q.state.data.status) ? false : ATTEMPT_POLL_MS),
+  });
+}
+
+export function useHangUp() {
+  const qc = useQueryClient();
+  const toast = useToast();
+  return useMutation({
+    mutationFn: (id: number) => apiFetch<CallAttempt>(`/api/calls/outbound/${id}/hang-up`, { method: "POST" }),
+    onSuccess: (attempt) => qc.setQueryData(["call-attempt", attempt.id], attempt),
+    onError: (e) => toast.show(e instanceof ApiError ? e.detail : "Couldn't reach the call server.", "bad"),
+  });
 }
 
 // ---- integrations ----

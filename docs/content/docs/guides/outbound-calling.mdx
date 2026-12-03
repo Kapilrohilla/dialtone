@@ -1,0 +1,80 @@
+---
+title: Outbound calling
+description: Have the published agent ring a number through your carrier's outbound SIP trunk.
+---
+
+Agents can place calls as well as answer them. You set up an **outbound trunk** for a number in
+**Settings → Phone numbers**, then use **Call now** on the agent's page. The agent rings the number,
+says who it is, which company it is calling from and why, and runs the published version with the lead
+details you give it. The call is recorded, gets a disposition and shows as **Outbound** in Call history.
+
+Campaigns (calling a contact list on a schedule) build on this and come next.
+
+## How a call is placed
+
+1. **Call now** (or `POST /api/calls/outbound`) creates a call attempt and dispatches the agent worker
+   (`AGENT_NAME`) to room `out-<attempt id>` with this metadata:
+
+   ```json
+   {
+     "outbound": { "attempt_id": 12, "agent_id": 3, "phone": "+919820145567", "trunk_id": "ST_…" },
+     "lead": { "name": "Ramesh Kumar", "city": "Pune", "purpose": "aapke renewal" }
+   }
+   ```
+
+2. The agent loads the **published** version of that agent (by agent id, not by the dialled number). If
+   it can't, it does not dial: nobody is rung with the built-in agent.
+3. It dials with `CreateSIPParticipant(wait_until_answered=True)` and reports each step to the console:
+   dialing, then answered, busy (SIP 486, 600, 603), no answer (408, 480, 487 or no answer within 30
+   seconds) or failed (anything else, such as a 5xx from the carrier).
+4. When the person answers, the agent speaks first. It says the opening line, which names the agent and the
+   company, gives the reason (the lead's `purpose`, when set) and adds the recording notice when the call is
+   recorded.
+
+Unanswered calls still appear in Call history, with the disposition **Not reached** and the SIP status in
+the call's details.
+
+## Set up an outbound trunk
+
+Owners and admins open **Settings → Phone numbers** and choose **Set up outbound** on a number, or **Add
+outbound number** for a number that only places calls. Each number has its own trunk, so moving a number to
+another carrier changes its settings, not code.
+
+| Field | What to enter |
+|---|---|
+| Phone number | The caller ID people see, e.g. `+91 80 4718 2200` |
+| SIP address | Your carrier's termination host, e.g. `example.pstn.twilio.com` (no `sip:`) |
+| Transport | Auto, UDP, TCP or TLS, as your carrier asks |
+| Username, Password | The trunk's credentials. The password is sent to LiveKit and never shown again; leave it blank on edit to keep it |
+| Max calls at once | The channels your carrier allows; Call now refuses a new call when they are all in use |
+| Caller ID series | Regular, 1600 (transactional and service) or 140 (promotional) |
+
+Saving creates (or updates) a LiveKit outbound trunk. **Send a test call** rings a number through it with no
+agent and hangs up a few seconds after it's answered; the result (or the SIP error) is kept on the number.
+
+With Twilio, create an Elastic SIP Trunk, add a **termination** URI and a credential list, and use that URI as the
+SIP address. Your LiveKit SIP service needs outbound access to the carrier on 5060 (UDP/TCP) or 5061 (TLS).
+
+## Calling rules in India
+
+- Calls are placed only between **09:00 and 21:00 India time**. `OUTBOUND_CALLING_START` and
+  `OUTBOUND_CALLING_END` (whole hours) can narrow that window; they can't widen it.
+- Promotional calls need a 140-series number and a scrub against the national Do-not-disturb registry
+  (NCPR). Transactional and service calls use a 1600-series number where your carrier requires it. Confirm
+  both with your carrier.
+- Every call names the company and, when recorded, says so. If the person asks not to be called again, the
+  agent records the outcome with `do_not_call` and ends the call.
+
+## API
+
+| Endpoint | Who | What |
+|---|---|---|
+| `GET /api/outbound-trunks` | Members | The workspace's outbound numbers, with calls in progress and the last test call |
+| `POST /api/outbound-trunks`, `PATCH`/`DELETE /api/outbound-trunks/{id}` | Owners, admins | Add, change or remove a trunk (removing is refused while calls are in progress) |
+| `POST /api/outbound-trunks/{id}/test-call` | Owners, admins | `{"phone"}`: ring a number through the trunk |
+| `POST /api/calls/outbound` | Editors and up | `{"phone", "name"?, "lead"?, "trunk_id"?, "agent_id"?}`: place a call. 409 with a `code` when the agent isn't published (`not_published`), no number can call (`no_trunk`), it's outside calling hours (`outside_hours`) or every channel is busy (`trunk_busy`) |
+| `GET /api/calls/outbound/{id}` | Members | The attempt: `status` (queued, dialing, answered, completed, busy, no_answer, failed, canceled), `progress` while dialing (`ringing`), SIP status and the Call history room |
+| `POST /api/calls/outbound/{id}/hang-up` | Editors and up | End the call, or stop it ringing |
+
+`GET /api/calls` and `GET /api/calls/export.csv` take `direction=inbound|outbound`; each call has a `direction`,
+and the call detail has the outbound `attempt`. The CSV export has a Direction column at the end.

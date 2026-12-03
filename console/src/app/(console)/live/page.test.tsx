@@ -73,9 +73,9 @@ describe("live calls", () => {
     expect(rows[0]).toHaveAttribute("aria-current", "true");
     expect(rows[1]).toHaveAttribute("aria-current", "false");
     expect(within(rows[0]).getByText("+91 80 4718 2290")).toBeInTheDocument();
-    expect(within(rows[0]).getByText("Pune")).toBeInTheDocument();
+    expect(within(rows[0]).getByText("Inbound, Pune")).toBeInTheDocument();
     expect(within(rows[0]).getByText("Neutral")).toBeInTheDocument();
-    expect(within(rows[1]).getByText("—")).toBeInTheDocument();
+    expect(within(rows[1]).getByText("Inbound")).toBeInTheDocument();
     expect(within(rows[1]).getByText("Frustrated")).toBeInTheDocument();
     expect(await screen.findByText("हाँ, बोलिए।")).toBeInTheDocument();
 
@@ -83,6 +83,20 @@ describe("live calls", () => {
     expect(screen.getByText("Mujhe kisi se baat karni hai.")).toBeInTheDocument();
     expect(screen.queryByText("हाँ, बोलिए।")).not.toBeInTheDocument();
     expect(rows[1]).toHaveAttribute("aria-current", "true");
+  });
+
+  it("labels outbound calls and filters the list by direction", async () => {
+    serveLive({ ...liveCall, direction: "outbound" }, second);
+    const user = setup();
+    renderWithProviders(<LivePage />, { route: "/live" });
+    const list = await screen.findByRole("navigation", { name: "Calls in progress" });
+    expect(within(list).getByText("Outbound, Pune")).toBeInTheDocument();
+    await user.click(within(list).getByRole("radio", { name: "Outbound" }));
+    expect(within(list).getAllByRole("button")).toHaveLength(1);
+    await user.click(within(list).getByRole("radio", { name: "Inbound" }));
+    const rows = within(list).getAllByRole("button");
+    expect(rows).toHaveLength(1);
+    expect(within(rows[0]).getByText("Frustrated")).toBeInTheDocument();
   });
 
   it("opens the call named in ?room=", async () => {

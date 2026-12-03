@@ -170,6 +170,8 @@ def test_phone_numbers_from_trunks(member, workspace, other_workspace, livekit):
     r = member("viewer").get("/api/phone-numbers")
     assert r.status_code == 200, r.content
     assert r.json() == [
-        {"number": "911234567890", "trunk_name": "Exotel inbound", "agent_name": "Driver lead qualifier"},
-        {"number": "+918888888888", "trunk_name": "Exotel inbound", "agent_name": None},
+        {"number": "911234567890", "trunk_name": "Exotel inbound", "agent_name": "Driver lead qualifier",
+         "inbound": True, "outbound": None},
+        {"number": "+918888888888", "trunk_name": "Exotel inbound", "agent_name": None, "inbound": True,
+         "outbound": None},
     ]

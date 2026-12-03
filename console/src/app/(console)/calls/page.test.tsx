@@ -36,6 +36,17 @@ const asViewer = () => server.use(http.get("*/api/me", () => HttpResponse.json({
 const lastUrl = (fn: typeof router.push) => String(fn.mock.calls.at(-1)?.[0]);
 
 describe("call history", () => {
+  it("shows each call's direction and filters by it (KAP-49)", async () => {
+    const user = userEvent.setup();
+    const seen = recordLists({ ...callPage, results: [{ ...callRow, direction: "outbound" }] });
+    renderWithProviders(<CallsPage />, { route: `/calls?${RANGE}` });
+    const table = await screen.findByRole("table", { name: "Calls" });
+    expect(within(table).getByText("Outbound")).toBeInTheDocument();
+    await user.click(screen.getByRole("radio", { name: "Outbound" }));
+    expect(lastUrl(router.push)).toContain("direction=outbound");
+    expect(seen[0].get("direction")).toBeNull();
+  });
+
   it("defaults to the last 7 days in the URL and request", async () => {
     const seen = recordLists();
     renderWithProviders(<CallsPage />, { route: "/calls" });

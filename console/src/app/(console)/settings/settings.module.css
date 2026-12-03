@@ -40,3 +40,12 @@ a.link:hover { background: var(--well); }
   .nav { flex-direction: row; flex-wrap: wrap; border-right: 0; border-bottom: 1px solid var(--border); min-height: 0; }
   .page, .tableWrap { padding: var(--gutter); }
 }
+
+/* Phone numbers: outbound trunks (KAP-49) */
+.fieldGroup { display: flex; flex-direction: column; gap: 6px; }
+.groupLabel { font-size: 14px; font-weight: 500; color: var(--ink-2); }
+.testBox { display: flex; flex-direction: column; gap: 10px; padding-top: var(--row-gap); border-top: 1px solid var(--border); }
+.testTitle { margin: 0; font-size: 16px; }
+.okText { margin: 0; color: var(--ok); font-size: 15px; }
+.badText { margin: 0; color: var(--bad); font-size: 15px; }
+.actionsCell { text-align: right; white-space: nowrap; }

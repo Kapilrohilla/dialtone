@@ -1,6 +1,6 @@
 import { Search } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
-import { Button, Field } from "@/components/ui";
+import { Button, Field, Segmented } from "@/components/ui";
 import { SCORE_RANGES, scoreRangeOf } from "@/lib/audit";
 import { OUTCOME_GROUPS } from "@/lib/outcomes";
 import { codesOf } from "@/lib/dispositions";
@@ -8,6 +8,13 @@ import { useAgents, useDispositionLists, type CallFilters } from "@/lib/queries"
 import styles from "../calls.module.css";
 
 const DEBOUNCE_MS = 300;
+
+type Direction = "all" | "inbound" | "outbound";
+const DIRECTIONS: { value: Direction; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "inbound", label: "Inbound" },
+  { value: "outbound", label: "Outbound" },
+];
 
 /** A text value that commits to the URL 300ms after typing stops. It adopts the URL's value only when that was
  *  changed elsewhere (Clear filters, back button), never for the echo of its own commit, so keystrokes typed while
@@ -60,6 +67,12 @@ export function Filters({ filters, anyFilter, error, onChange, onClear }: Filter
 
   return (
     <section aria-label="Filters" className={styles.filters}>
+      <Segmented
+        label="Direction"
+        options={DIRECTIONS}
+        value={(filters.direction as Direction) || "all"}
+        onChange={(d) => onChange({ direction: d === "all" ? "" : d })}
+      />
       <div className={styles.filterRow}>
         <div className={styles.search}>
           <label htmlFor={searchId} className={styles.searchLabel}>Phone number</label>

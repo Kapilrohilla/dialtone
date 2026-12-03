@@ -10,13 +10,20 @@ import { formatPhone, formatWhen } from "@/lib/format";
 import { useCall, useMarkNeedsPerson, useMe } from "@/lib/queries";
 import { activeTurn, speakerSegments, turnOffsets } from "@/lib/recording";
 import { canEdit } from "@/lib/roles";
-import type { AuditEvidence, CallDetail } from "@/lib/types";
+import type { AttemptStatus, AuditEvidence, CallDetail } from "@/lib/types";
 import { AuditSection } from "./AuditSection";
 import { FeedbackSection } from "./FeedbackSection";
 import { ResponseTimeSection } from "./ResponseTimeSection";
 import { DispositionChip } from "./CallsTable";
 import { DispositionSection } from "./DispositionSection";
 import styles from "../calls.module.css";
+
+const ATTEMPT_LABELS: Partial<Record<AttemptStatus, string>> = {
+  busy: "busy",
+  no_answer: "no answer",
+  failed: "call failed",
+  canceled: "canceled before it was answered",
+};
 
 const answerText = (v: unknown) => (typeof v === "string" ? v : typeof v === "object" && v !== null ? JSON.stringify(v) : String(v));
 
@@ -129,7 +136,15 @@ function CallBody({
   }
 
   const personality = call.agent_personality ? `${call.agent_personality} personality` : null;
-  const meta = [call.agent_name, personality, formatWhen(call.started_at, timeZone).replace(/^Today/, "today").replace(/^Yesterday/, "yesterday")].filter(Boolean).join(", ");
+  // Outbound calls (KAP-49): the number the agent called from, and how the dial ended when it wasn't answered.
+  const attempt = call.attempt ?? null;
+  const unanswered = attempt && ["busy", "no_answer", "failed", "canceled"].includes(attempt.status)
+    ? `${ATTEMPT_LABELS[attempt.status]}${attempt.sip_status_code ? ` (SIP ${attempt.sip_status_code})` : ""}`
+    : null;
+  const outbound = call.direction === "outbound"
+    ? [attempt?.from_number ? `Outbound from ${formatPhone(attempt.from_number)}` : "Outbound", unanswered].filter(Boolean).join(", ")
+    : null;
+  const meta = [outbound, call.agent_name, personality, formatWhen(call.started_at, timeZone).replace(/^Today/, "today").replace(/^Yesterday/, "yesterday")].filter(Boolean).join(", ");
 
   return (
     <>

@@ -6,6 +6,7 @@
     "webhooks",
     "caller-questions",
     "sip-telephony",
+    "outbound-calling",
     "browser-voice-test",
     "mood-evaluation",
     "branding-and-project-name",

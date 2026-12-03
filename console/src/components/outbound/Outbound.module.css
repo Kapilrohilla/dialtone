@@ -1,0 +1,32 @@
+/* Call now (KAP-49): the dialog's lead rows and the call dock's steps. The dock itself shares VoiceTest's styles. */
+.form { display: flex; flex-direction: column; gap: var(--row-gap); }
+.mono input, .mono select { font-family: var(--font-mono); }
+.note { margin: 0; color: var(--muted); font-size: 14px; }
+.alert { margin: 0; padding: 10px 12px; border-radius: var(--radius); background: var(--bad-tint); color: var(--bad); font-size: 14px; }
+.leadGroup { display: flex; flex-direction: column; gap: 8px; }
+.leadLabel { font-size: 14px; font-weight: 500; color: var(--ink-2); }
+.leadRow { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) 32px; gap: 8px; align-items: center; }
+.leadInput {
+  height: 36px; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--panel); color: var(--ink); font: inherit; font-size: 14px; min-width: 0;
+}
+.leadInput:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+.keyInput { font-family: var(--font-mono); }
+.remove {
+  display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px;
+  border: 0; border-radius: var(--radius); background: none; color: var(--muted); cursor: pointer;
+}
+.remove:hover { background: var(--well); color: var(--ink); }
+.remove:focus-visible { outline: 2px solid var(--blue); }
+.add { align-self: flex-start; }
+
+.steps { display: flex; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: 13px; color: var(--muted); }
+.steps li { display: flex; align-items: center; gap: 6px; }
+.steps li + li::before { content: ""; width: 16px; height: 1px; background: var(--border); }
+.steps li[data-state="done"] { color: var(--ink-2); }
+.steps li[data-state="current"] { color: var(--amber); font-weight: 600; }
+.timer { font-family: var(--font-mono); font-size: 14px; color: var(--ink-2); }
+.number { font-family: var(--font-mono); }
+.result { margin: 0; color: var(--ink); font-size: 15px; }
+.resultBad { margin: 0; color: var(--bad); font-size: 15px; }
+.code { font-family: var(--font-mono); font-size: 13px; color: var(--muted); }

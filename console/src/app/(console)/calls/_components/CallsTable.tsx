@@ -1,4 +1,4 @@
-import { AudioLines, Clock, MicOff, Pause, Play } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, AudioLines, Clock, MicOff, Pause, Play } from "lucide-react";
 import { Button, Chip, Spinner, Table, Td, Th } from "@/components/ui";
 import type { PlaybackState } from "@/components/recording/useRecording";
 import { cx } from "@/components/ui/util";
@@ -6,7 +6,7 @@ import { formatPhone, formatWhen } from "@/lib/format";
 import { scoreTone } from "@/lib/audit";
 import { outcomeTone } from "@/lib/outcomes";
 import { clock } from "@/lib/recording";
-import type { CallPage, CallRow, RecordingStatus } from "@/lib/types";
+import type { CallDirection, CallPage, CallRow, RecordingStatus } from "@/lib/types";
 import styles from "../calls.module.css";
 
 export const capitalise = (word: string) => (word ? word[0].toUpperCase() + word.slice(1) : word);
@@ -21,6 +21,17 @@ export function DispositionChip({ call }: { call: Pick<CallRow, "disposition" | 
   if (call.disposition === undefined) return <OutcomeChip outcome={call.outcome} />;
   if (call.disposition === null) return <span className={styles.noDisposition}>No disposition</span>;
   return <Chip tone={outcomeTone(call.disposition.group)}>{call.disposition.name}</Chip>;
+}
+
+/** Inbound (the caller rang us) or outbound (the agent placed the call); older servers send none: inbound. */
+export function DirectionCell({ direction = "inbound" }: { direction?: CallDirection }) {
+  const Icon = direction === "outbound" ? ArrowUpRight : ArrowDownLeft;
+  return (
+    <span className={styles.direction}>
+      <Icon size={16} strokeWidth={1.75} aria-hidden="true" />
+      {direction === "outbound" ? "Outbound" : "Inbound"}
+    </span>
+  );
 }
 
 export type CallsTableProps = {
@@ -47,6 +58,7 @@ export function CallsTable({ page, timeZone, stale, onOpen, onPage, openRoom, pl
         <thead>
           <tr>
             <Th>When</Th>
+            <Th>Direction</Th>
             <Th>Caller</Th>
             <Th>Disposition</Th>
             <Th>Mood</Th>
@@ -66,6 +78,7 @@ export function CallsTable({ page, timeZone, stale, onOpen, onPage, openRoom, pl
                     {when}
                   </button>
                 </Td>
+                <Td><DirectionCell direction={call.direction} /></Td>
                 <Td className="mono">{caller}</Td>
                 <Td><DispositionChip call={call} /></Td>
                 <Td>{call.mood ? capitalise(call.mood) : <span className={styles.none}>—</span>}</Td>

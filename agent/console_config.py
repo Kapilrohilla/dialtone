@@ -20,8 +20,11 @@ RUNTIME_IDENTITY = "agent-runtime"
 # A publish reaches new calls within this delay: successful console responses are memoised per number.
 MEMO_TTL_S = 15.0
 
-# The console's 404 detail when no agent is published for the number (dashboard runtime API).
+# The console's 404 details when no agent is published for the number, or for the outbound call (dashboard
+# runtime API). Only these mean "no agent"; any other 404 (a proxy, a wrong DASHBOARD_URL) keeps the cache.
 NO_AGENT_DETAIL = "No published agent for this number."
+NO_OUTBOUND_AGENT_DETAIL = "No published agent for this outbound call."
+NO_AGENT_DETAILS = (NO_AGENT_DETAIL, NO_OUTBOUND_AGENT_DETAIL)
 
 _memo: dict[str, tuple[float, "Config"]] = {}
 _warned_unwritable = False
@@ -60,6 +63,9 @@ def runtime_token(api_key: str, api_secret: str, identity: str = RUNTIME_IDENTIT
 
 
 def _cache_path(number: str) -> str:
+    """The cache file for a number, or for an outbound call's agent (key "agent-<id>")."""
+    if number.startswith("agent-") and number[6:].isdigit():
+        return os.path.join(cache_dir(), number + ".json")
     digits = "".join(c for c in number if c in "0123456789")
     return os.path.join(cache_dir(), (digits or "_default") + ".json")
 
@@ -105,15 +111,15 @@ def _delete_cache(number: str) -> None:
         pass
 
 
-async def _fetch(number: str, room: str, base_url: str, api_key: str, api_secret: str, timeout_s: float) -> Config | None:
-    """Config from the console, _BUILTIN when it has no published agent for the number, None when
-    unavailable (caller falls back to cache)."""
+async def _fetch(params: dict, base_url: str, api_key: str, api_secret: str, timeout_s: float) -> Config | None:
+    """Config from the console, _BUILTIN when it has no published agent for the number (or outbound call),
+    None when unavailable (caller falls back to cache)."""
     token = runtime_token(api_key, api_secret)
     timeout = aiohttp.ClientTimeout(total=timeout_s)
     async with aiohttp.ClientSession(timeout=timeout) as http:
         async with http.get(
             f"{base_url}/api/runtime/config",
-            params={"number": number, "room": room},
+            params=params,
             headers={"Authorization": f"Bearer {token}"},
         ) as resp:
             if resp.status == 404:
@@ -123,7 +129,7 @@ async def _fetch(number: str, room: str, base_url: str, api_key: str, api_secret
                     detail = (await resp.json(content_type=None)).get("detail")
                 except Exception:
                     detail = None
-                if detail == NO_AGENT_DETAIL:
+                if detail in NO_AGENT_DETAILS:
                     return _BUILTIN
                 logger.warning("console config unavailable", extra={"status": resp.status})
                 return None
@@ -151,24 +157,58 @@ async def load_config(
     now: Callable[[], float] = time.monotonic,
 ) -> Config:
     """Never raises. Fresh console config, else last good cached config, else built-in."""
+    return await _load(number, {"number": number, "room": room}, base_url=base_url, api_key=api_key,
+                       api_secret=api_secret, timeout_s=timeout_s, now=now, memo=True)
+
+
+async def load_outbound_config(
+    attempt_id: int,
+    agent_id: int,
+    room: str,
+    *,
+    base_url: str,
+    api_key: str,
+    api_secret: str,
+    timeout_s: float = 3.0,
+) -> Config:
+    """Never raises. An outbound call (KAP-49) runs the published version of the agent that placed it, chosen by
+    agent id: the dialled number is the person called, not the agent. Not memoised (each call fetches, so the
+    console links the call to its version), but cached on disk per agent for when the console is down."""
+    params = {"attempt": str(attempt_id), "agent": str(agent_id), "room": room}
+    return await _load(f"agent-{agent_id}", params, base_url=base_url, api_key=api_key, api_secret=api_secret,
+                       timeout_s=timeout_s, now=time.monotonic, memo=False)
+
+
+async def _load(
+    number: str,
+    params: dict,
+    *,
+    base_url: str,
+    api_key: str,
+    api_secret: str,
+    timeout_s: float,
+    now: Callable[[], float],
+    memo: bool,
+) -> Config:
     start = time.monotonic()
     cfg: Config | None = None
     try:
         if not base_url:
             cfg = _BUILTIN
         else:
-            hit = _memo.get(number)
+            hit = _memo.get(number) if memo else None
             if hit and now() - hit[0] < MEMO_TTL_S:
                 return hit[1]
             try:
-                cfg = await _fetch(number, room, base_url, api_key, api_secret, timeout_s)
+                cfg = await _fetch(params, base_url, api_key, api_secret, timeout_s)
             except (aiohttp.ClientError, asyncio.TimeoutError, ValueError, KeyError, TypeError) as e:
                 logger.warning("console config fetch failed", extra={"error": repr(e)})
                 cfg = None
             if cfg is None:
                 cfg = _read_cache(number) or _BUILTIN
             elif cfg.source == "console":
-                _memo[number] = (now(), cfg)
+                if memo:
+                    _memo[number] = (now(), cfg)
                 _write_cache(number, cfg.version_id, cfg.snapshot)
             else:
                 _memo.pop(number, None)

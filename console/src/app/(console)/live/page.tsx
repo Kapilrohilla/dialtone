@@ -3,7 +3,7 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { TopBar } from "@/components/shell/TopBar";
-import { Button, StateBlock } from "@/components/ui";
+import { Button, Segmented, StateBlock } from "@/components/ui";
 import { formatPhone } from "@/lib/format";
 import { useDashboard, useLiveCalls, useMe } from "@/lib/queries";
 import { canEdit } from "@/lib/roles";
@@ -52,6 +52,13 @@ function EmptyLive() {
 
 type Seen = { call: LiveCall; at: Date };
 
+type Direction = "all" | "inbound" | "outbound";
+const DIRECTIONS: { value: Direction; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "inbound", label: "Inbound" },
+  { value: "outbound", label: "Outbound" },
+];
+
 function Live() {
   const router = useRouter();
   const initial = useSearchParams().get("room");
@@ -60,6 +67,7 @@ function Live() {
   const now = useNow();
   const [picked, setPicked] = useState<string | null>(initial);
   const [seen, setSeen] = useState<Record<string, Seen>>({});
+  const [direction, setDirection] = useState<Direction>("all");
 
   // Remember each call as last seen live, so a call that hangs up stays on screen.
   useEffect(() => {
@@ -118,7 +126,13 @@ function Live() {
                 <Button variant="text" size="sm" onClick={() => refetch()}>Try again</Button>
               </p>
             )}
-            <LiveList calls={calls ?? []} selected={ended ? undefined : shown?.room} now={now} onSelect={select} />
+            <Segmented label="Direction" options={DIRECTIONS} value={direction} onChange={setDirection} className={styles.directionFilter} />
+            <LiveList
+              calls={(calls ?? []).filter((c) => direction === "all" || (c.direction ?? "inbound") === direction)}
+              selected={ended ? undefined : shown?.room}
+              now={now}
+              onSelect={select}
+            />
           </nav>
           {shown && (
             <LiveCallView
