@@ -25,6 +25,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `POST /api/runtime/attempts/{id}` and `GET /api/runtime/config?attempt=&agent=&room=`. `GET /api/calls` and the CSV
   export take `direction`; rows have `direction` and the CSV a Direction column at the end. See the Outbound calling
   guide. `docs/openapi.json` is regenerated (it also picks up the webhooks and knowledge endpoints).
+  ([KAP-49](https://linear.app/kapil-rohilla/issue/KAP-49/outbound-calling-and-campaigns-agents-place-calls-and-work-through), [#31](https://github.com/Kapilrohilla/dialtone/pull/31))
 
 - **Knowledge base table and several FAQs**: **Knowledge base** is now a table of documents and FAQs with their
   type, the agents that use them, size and last edit; search, filter by type and use, sort and page it, and open
